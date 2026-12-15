@@ -368,3 +368,27 @@ grant execute on function public.get_public_menu(text) to anon, authenticated;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
+alter table public.payments add column if not exists checkout_id text unique;
+
+create or replace function public.extend_subscription(p_restaurant uuid, p_days integer)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_paid_until timestamptz;
+begin
+  if p_days < 1 or p_days > 366 then
+    raise exception 'invalid_days';
+  end if;
+  update public.restaurants
+     set paid_until = greatest(coalesce(paid_until, now()), now()) + make_interval(days => p_days)
+   where id = p_restaurant
+  returning paid_until into v_paid_until;
+  return v_paid_until;
+end;
+$$;
+
+revoke all on function public.extend_subscription(uuid, integer) from public, anon, authenticated;
+grant execute on function public.extend_subscription(uuid, integer) to service_role;

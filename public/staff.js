@@ -1,0 +1,1749 @@
+import {
+  $,
+  $$,
+  el,
+  clear,
+  icon,
+  api,
+  ApiError,
+  errorMessage,
+  createDrawer,
+  confirmDialog,
+  toast,
+  setBusy,
+  setFormError,
+  formValues,
+  formatMoney,
+  formatDate,
+  formatDateTime,
+  formatTime,
+  timeAgo,
+  daysUntil,
+  todayKey,
+  isEmail,
+  passwordIssues,
+  passwordStrength,
+  normalizeMoneyInput,
+  copyText,
+  downloadDataUrl,
+  countUp,
+  observeReveal,
+  staggerIn,
+  uid,
+  store,
+  getParams,
+  stripParams,
+  getSession,
+  login,
+  logout,
+  registerRestaurant,
+  joinTeam,
+  fetchMe,
+  fetchTodayOrders,
+  fetchTodayStats,
+  fetchMenuDocument,
+  fetchTables,
+  watchOrders,
+  watchStats,
+  onResume,
+  uploadImage,
+  playAlert,
+  isStandalone,
+  isIos,
+  canPromptInstall,
+  promptInstall,
+  registerServiceWorker,
+  wakeServer,
+  prefersReducedMotion,
+  sleep,
+  ROLE_LABELS,
+  STATE_LABELS,
+  ORDER_LABELS
+} from '/core.js';
+
+const NAV = [
+  { id: 'orders', label: 'Commandes', icon: 'list', roles: ['owner', 'waiter', 'kitchen'] },
+  { id: 'tables', label: 'Tables', icon: 'grid', roles: ['owner', 'waiter'] },
+  { id: 'cash', label: 'Caisse', icon: 'chart', roles: ['owner'] },
+  { id: 'menu', label: 'Menu', icon: 'utensils', roles: ['owner'] },
+  { id: 'qr', label: 'Tables et QR', icon: 'qr', roles: ['owner'] },
+  { id: 'team', label: 'Équipe', icon: 'users', roles: ['owner'] },
+  { id: 'billing', label: 'Abonnement', icon: 'wallet', roles: ['owner'] },
+  { id: 'settings', label: 'Mon restaurant', icon: 'home', roles: ['owner'] }
+];
+
+const STATUSES = ['new', 'preparing', 'delivered'];
+const BADGE_BY_STATUS = { new: 'badge--new', preparing: 'badge--prep', delivered: 'badge--done' };
+const SOUND_KEY = 'tablo:sound';
+const IOS_HINT_KEY = 'tablo:ios-hint';
+const DAY_MS = 86400000;
+const BASE_TITLE = 'Espace restaurant - Tablo';
+const DELIVERED_LIMIT = 40;
+
+const state = {
+  me: null,
+  role: null,
+  restaurant: null,
+  currency: 'USD',
+  orders: new Map(),
+  tables: [],
+  stats: null,
+  view: null,
+  unsubscribe: [],
+  soundOn: store.get(SOUND_KEY, true) !== false,
+  online: true,
+  fresh: new Set(),
+  cards: new Map(),
+  tiles: new Map(),
+  menu: { draft: null, dirty: false, version: 0 },
+  qr: new Map(),
+  billing: null,
+  drawer: null,
+  timers: [],
+  ready: false
+};
+
+const cents = (value) => {
+  const [whole, fraction = ''] = String(value).split('.');
+  return Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
+};
+
+const money = (value) => formatMoney(value, state.currency);
+
+function computeState(restaurant) {
+  if (restaurant.status !== 'approved') return restaurant.status;
+  if (restaurant.blockedManually) return 'blocked';
+  if (!restaurant.paidUntil) return 'blocked';
+  const end = Date.parse(restaurant.paidUntil);
+  const now = Date.now();
+  if (now <= end) return 'active';
+  if (now <= end + restaurant.graceDays * DAY_MS) return 'grace';
+  return 'blocked';
+}
+
+const canWrite = () => Boolean(state.restaurant) && state.restaurant.status === 'approved' && computeState(state.restaurant) !== 'blocked';
+
+function hydrateIcons(root = document) {
+  $$('[data-icon]', root).forEach((node) => {
+    if (!node.firstChild) node.append(icon(node.dataset.icon, Number(node.dataset.size) || 20));
+  });
+}
+
+function finishLoading() {
+  const loader = $('#page-loader');
+  if (!loader) return;
+  loader.classList.add('is-done');
+  setTimeout(() => loader.remove(), 600);
+}
+
+function openDialog(dialog) {
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeDialog(dialog) {
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+function setupDialogs() {
+  $$('dialog.dialog').forEach((dialog) => {
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closeDialog(dialog);
+    });
+    $$('[data-close]', dialog).forEach((button) => button.addEventListener('click', () => closeDialog(dialog)));
+  });
+}
+
+function authPanelFromHash() {
+  const hash = window.location.hash;
+  if (hash === '#inscription') return 'register';
+  if (hash === '#invitation') return 'join';
+  return 'login';
+}
+
+function switchPanel(name) {
+  for (const panel of $$('[data-panel]')) {
+    const active = panel.dataset.panel === name;
+    panel.hidden = !active;
+    if (active) {
+      panel.classList.remove('view-enter');
+      void panel.offsetWidth;
+      panel.classList.add('view-enter');
+    }
+  }
+  const base = window.location.pathname + window.location.search;
+  const hash = name === 'register' ? '#inscription' : name === 'join' ? '#invitation' : '';
+  window.history.replaceState(null, '', base + hash);
+  const first = $(`[data-panel="${name}"] input`);
+  if (first && name !== 'success' && window.matchMedia && window.matchMedia('(min-width: 960px)').matches) first.focus();
+}
+
+function showAuth(panel, message) {
+  stopRealtime();
+  state.ready = false;
+  $('#view-app').hidden = true;
+  $('#view-auth').hidden = false;
+  switchPanel(panel || authPanelFromHash());
+  if (message) setFormError($('#login-form'), message);
+  finishLoading();
+}
+
+function setupAuthForms() {
+  $$('[data-go]').forEach((button) => button.addEventListener('click', () => switchPanel(button.dataset.go)));
+  $$('[data-toggle-password]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = document.getElementById(button.dataset.togglePassword);
+      const visible = input.type === 'text';
+      input.type = visible ? 'password' : 'text';
+      button.setAttribute('aria-label', visible ? 'Afficher le mot de passe' : 'Masquer le mot de passe');
+      clear(button);
+      button.append(icon(visible ? 'eye' : 'lock', 20));
+    });
+  });
+  for (const [inputId, meterId] of [['reg-password', 'reg-meter'], ['join-password', 'join-meter']]) {
+    $(`#${inputId}`).addEventListener('input', (event) => {
+      $(`#${meterId}`).dataset.level = String(passwordStrength(event.target.value));
+    });
+  }
+  window.addEventListener('hashchange', () => {
+    if (!$('#view-auth').hidden) switchPanel(authPanelFromHash());
+  });
+
+  const loginForm = $('#login-form');
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(loginForm, '');
+    const values = formValues(loginForm);
+    if (!isEmail(values.email) || !values.password) {
+      setFormError(loginForm, 'Saisissez votre adresse e-mail et votre mot de passe.');
+      return;
+    }
+    const button = $('button[type="submit"]', loginForm);
+    setBusy(button, true);
+    try {
+      await login(values.email.toLowerCase(), values.password);
+      await loadApp();
+    } catch (error) {
+      setFormError(loginForm, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+
+  const registerForm = $('#register-form');
+  registerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(registerForm, '');
+    const values = formValues(registerForm);
+    const issues = passwordIssues(values.password || '');
+    if (!values.name || values.name.length < 2) return setFormError(registerForm, 'Indiquez le nom de votre restaurant.');
+    if (!values.ownerName) return setFormError(registerForm, 'Indiquez votre nom.');
+    if (!isEmail(values.email)) return setFormError(registerForm, 'Adresse e-mail invalide.');
+    if (issues.length > 0) return setFormError(registerForm, `Mot de passe : ${issues.join(', ')}.`);
+    const button = $('button[type="submit"]', registerForm);
+    setBusy(button, true);
+    try {
+      await registerRestaurant({
+        email: values.email.toLowerCase(),
+        password: values.password,
+        name: values.name,
+        ownerName: values.ownerName,
+        currency: values.currency === 'CDF' ? 'CDF' : 'USD'
+      });
+      await finishSignup(values.email.toLowerCase(), values.password, 'Votre restaurant est créé. Connexion en cours...');
+    } catch (error) {
+      setFormError(registerForm, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+    return undefined;
+  });
+
+  const joinForm = $('#join-form');
+  joinForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(joinForm, '');
+    const values = formValues(joinForm);
+    const issues = passwordIssues(values.password || '');
+    if (!values.code || values.code.length < 8) return setFormError(joinForm, 'Saisissez votre code d\'invitation.');
+    if (!values.name) return setFormError(joinForm, 'Indiquez votre nom.');
+    if (!isEmail(values.email)) return setFormError(joinForm, 'Adresse e-mail invalide.');
+    if (issues.length > 0) return setFormError(joinForm, `Mot de passe : ${issues.join(', ')}.`);
+    const button = $('button[type="submit"]', joinForm);
+    setBusy(button, true);
+    try {
+      await joinTeam({ code: values.code, email: values.email.toLowerCase(), password: values.password, name: values.name });
+      await finishSignup(values.email.toLowerCase(), values.password, 'Bienvenue dans l\'équipe. Connexion en cours...');
+    } catch (error) {
+      setFormError(joinForm, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+    return undefined;
+  });
+}
+
+async function finishSignup(email, password, text) {
+  $('#success-text').textContent = text;
+  switchPanel('success');
+  try {
+    await login(email, password);
+    await sleep(prefersReducedMotion() ? 200 : 1100);
+    await loadApp();
+  } catch (error) {
+    switchPanel('login');
+    setFormError($('#login-form'), 'Compte créé. Connectez-vous pour continuer.');
+  }
+}
+
+function buildNav() {
+  const items = state.restaurant.status === 'approved' ? NAV.filter((item) => item.roles.includes(state.role)) : [];
+  const sidebar = $('#sidebar-nav');
+  const drawer = $('#drawer-nav');
+  clear(sidebar);
+  clear(drawer);
+  for (const item of items) {
+    const label = el('span', { text: item.label });
+    sidebar.append(
+      el(
+        'button',
+        { type: 'button', class: 'nav-link', dataset: { view: item.id }, on: { click: () => showView(item.id) } },
+        icon(item.icon, 20),
+        label,
+        item.id === 'orders' ? el('span', { class: 'badge badge--new badge--plain', id: 'nav-orders-badge', hidden: true, text: '0' }) : null
+      )
+    );
+    drawer.append(
+      el(
+        'button',
+        { type: 'button', class: 'drawer__link', dataset: { view: item.id }, on: { click: () => showView(item.id) } },
+        icon(item.icon, 20),
+        el('span', { text: item.label })
+      )
+    );
+  }
+}
+
+function setActiveNav(id) {
+  $$('[data-view]').forEach((node) => node.classList.toggle('is-active', node.dataset.view === id));
+}
+
+function renderIdentity() {
+  const { me, restaurant } = state;
+  $('#side-restaurant').textContent = restaurant.name;
+  $('#user-name').textContent = me.member.displayName;
+  $('#user-role').textContent = ROLE_LABELS[me.member.role] || me.member.role;
+  $('#user-avatar').textContent = (me.member.displayName || '?').trim().charAt(0).toUpperCase() || '?';
+  const logo = $('#side-logo');
+  logo.src = restaurant.logoUrl && /^https:\/\//.test(restaurant.logoUrl) ? restaurant.logoUrl : '/icons/icon-96.png';
+}
+
+function renderSubscription() {
+  const restaurant = state.restaurant;
+  if (!restaurant) return;
+  const current = computeState(restaurant);
+  restaurant.state = current;
+  const badge = $('#side-state');
+  badge.className = `badge badge--${current}`;
+  badge.textContent = STATE_LABELS[current] || current;
+  const grace = $('#banner-grace');
+  const blocked = $('#banner-blocked');
+  grace.hidden = current !== 'grace';
+  blocked.hidden = current !== 'blocked';
+  if (current === 'grace') {
+    $('#banner-grace-text').textContent =
+      state.role === 'owner'
+        ? `Votre abonnement a expiré le ${formatDate(restaurant.paidUntil)}. Tout continue de fonctionner jusqu'au ${formatDate(restaurant.graceEndsAt)}. Renouvelez-le pour éviter le blocage.`
+        : 'L\'abonnement du restaurant a expiré. Prévenez le gérant pour éviter le blocage.';
+  }
+  if (current === 'blocked') {
+    const manual = restaurant.blockedManually;
+    $('#banner-blocked-title').textContent = manual ? 'Restaurant bloqué par l\'administration' : 'Abonnement expiré';
+    $('#banner-blocked-text').textContent = manual
+      ? 'Les données restent visibles, mais les commandes et les modifications sont désactivées. Contactez l\'équipe Tablo.'
+      : state.role === 'owner'
+        ? 'Les données restent visibles, mais les commandes et les modifications sont désactivées tant que l\'abonnement n\'est pas renouvelé.'
+        : 'Les actions sont désactivées. Prévenez le gérant pour renouveler l\'abonnement.';
+    $('#banner-pay').hidden = !(state.role === 'owner' && !manual);
+  }
+}
+
+function showStateScreen() {
+  $$('[data-panel-view]').forEach((node) => {
+    node.hidden = true;
+  });
+  const status = state.restaurant.status;
+  $('#state-pending').hidden = status !== 'pending';
+  $('#state-rejected').hidden = status !== 'rejected';
+  $('#topbar-title').textContent = status === 'pending' ? 'Validation en cours' : 'Inscription refusée';
+  $('#live-indicator').hidden = true;
+  $('#sound-toggle').hidden = true;
+}
+
+const TITLES = Object.fromEntries(NAV.map((item) => [item.id, item.label]));
+
+function showView(id, { silent = false } = {}) {
+  const allowed = NAV.find((item) => item.id === id && item.roles.includes(state.role));
+  if (!allowed || state.restaurant.status !== 'approved') return;
+  state.view = id;
+  $('#state-pending').hidden = true;
+  $('#state-rejected').hidden = true;
+  $$('[data-panel-view]').forEach((node) => {
+    const active = node.dataset.panelView === id;
+    node.hidden = !active;
+    if (active) {
+      node.classList.remove('view-enter');
+      void node.offsetWidth;
+      node.classList.add('view-enter');
+    }
+  });
+  $('#topbar-title').textContent = TITLES[id];
+  setActiveNav(id);
+  if (state.drawer) state.drawer.close();
+  if (!silent) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
+  window.scrollTo({ top: 0 });
+  if (id === 'orders') renderOrders();
+  if (id === 'tables') renderTablesView();
+  if (id === 'cash') renderCash(true);
+  if (id === 'menu') renderMenuEditor();
+  if (id === 'qr') loadQrView();
+  if (id === 'team') loadTeam();
+  if (id === 'billing') loadBilling();
+  if (id === 'settings') renderSettings();
+}
+
+function setLive(online) {
+  state.online = online;
+  const indicator = $('#live-indicator');
+  indicator.classList.toggle('is-offline', !online);
+  indicator.textContent = online ? 'En direct' : 'Reconnexion...';
+}
+
+function normalizeOrder(row) {
+  return {
+    id: row.id,
+    table_number: Number(row.table_number),
+    status: STATUSES.includes(row.status) ? row.status : 'new',
+    paid: Boolean(row.paid),
+    items: Array.isArray(row.items) ? row.items : [],
+    total: Number(row.total),
+    note: row.note || '',
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    day: row.day
+  };
+}
+
+async function loadOrders() {
+  const rows = await fetchTodayOrders(state.restaurant.id);
+  state.orders = new Map(rows.map((row) => [row.id, normalizeOrder(row)]));
+}
+
+async function loadStats() {
+  if (state.role !== 'owner') return;
+  state.stats = await fetchTodayStats(state.restaurant.id);
+}
+
+async function loadTables() {
+  if (!['owner', 'waiter'].includes(state.role)) return;
+  state.tables = await fetchTables(state.restaurant.id);
+}
+
+async function loadMenuDocument() {
+  const doc = await fetchMenuDocument(state.restaurant.id);
+  const data = doc.data || {};
+  state.currency = data.currency === 'CDF' ? 'CDF' : 'USD';
+  state.menu.version = doc.version || 0;
+  state.menu.draft = {
+    currency: state.currency,
+    categories: (Array.isArray(data.categories) ? data.categories : []).map((category) => ({
+      id: String(category.id),
+      name: String(category.name || ''),
+      items: (Array.isArray(category.items) ? category.items : []).map((item) => ({
+        id: String(item.id),
+        name: String(item.name || ''),
+        description: String(item.description || ''),
+        price: String(item.price || ''),
+        image: typeof item.image === 'string' ? item.image : null,
+        available: item.available !== false
+      }))
+    }))
+  };
+  state.menu.dirty = false;
+}
+
+function stopRealtime() {
+  for (const stop of state.unsubscribe) {
+    try {
+      stop();
+    } catch (error) {
+      continue;
+    }
+  }
+  state.unsubscribe = [];
+  state.timers.forEach((timer) => clearInterval(timer));
+  state.timers = [];
+}
+
+async function startRealtime() {
+  stopRealtime();
+  const id = state.restaurant.id;
+  let wasOffline = false;
+  state.unsubscribe.push(
+    await watchOrders(id, onOrderChange, (status) => {
+      if (status === 'SUBSCRIBED') {
+        setLive(true);
+        if (wasOffline) {
+          wasOffline = false;
+          loadOrders().then(renderAll).catch(() => null);
+        }
+      } else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
+        wasOffline = true;
+        setLive(false);
+      }
+    })
+  );
+  if (state.role === 'owner') state.unsubscribe.push(await watchStats(id, onStatsChange, () => null));
+  state.timers.push(setInterval(refreshClock, 30000));
+}
+
+function refreshClock() {
+  renderSubscription();
+  $$('[data-time]').forEach((node) => {
+    node.textContent = timeLabel(node.dataset.time);
+  });
+}
+
+function renderAll() {
+  renderOrders();
+  renderTablesView();
+}
+
+function onStatsChange(payload) {
+  const row = payload.new;
+  if (!row || row.day !== todayKey()) return;
+  state.stats = row;
+  if (state.view === 'cash') renderCash(false);
+}
+
+function onOrderChange(payload) {
+  if (payload.eventType === 'DELETE') {
+    const id = payload.old && payload.old.id;
+    if (id) state.orders.delete(id);
+    renderAll();
+    return;
+  }
+  const row = payload.new;
+  if (!row || row.day !== todayKey()) return;
+  const existed = state.orders.has(row.id);
+  const order = normalizeOrder(row);
+  state.orders.set(order.id, order);
+  if (payload.eventType === 'INSERT' && !existed) {
+    state.fresh.add(order.id);
+    setTimeout(() => state.fresh.delete(order.id), 3500);
+    if (state.soundOn) playAlert();
+    toast(`Nouvelle commande : table ${order.table_number}`, { type: 'success' });
+  }
+  renderAll();
+}
+
+const timeLabel = (iso) => `${formatTime(iso)} · ${timeAgo(iso)}`;
+
+async function setStatus(order, status) {
+  try {
+    await api(`/api/orders/${order.id}/status`, { method: 'PATCH', body: { status } });
+    order.status = status;
+    state.orders.set(order.id, order);
+    renderAll();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+    if (error instanceof ApiError && error.status === 409) {
+      await loadOrders();
+      renderAll();
+    }
+  }
+}
+
+async function payTable(number) {
+  const accepted = await confirmDialog({
+    title: `Table ${number} payée ?`,
+    message: 'Toutes les commandes en attente de paiement de cette table seront marquées comme payées.',
+    confirmLabel: 'Oui, table payée'
+  });
+  if (!accepted) return;
+  try {
+    await api(`/api/tables/${number}/pay`, { method: 'POST' });
+    for (const order of state.orders.values()) if (order.table_number === number) order.paid = true;
+    renderAll();
+    toast(`Table ${number} marquée comme payée`, { type: 'success' });
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function actionButton(label, variant, handler) {
+  const writable = canWrite();
+  return el('button', {
+    type: 'button',
+    class: ['btn', 'btn--sm', variant],
+    text: label,
+    disabled: !writable,
+    title: writable ? null : 'Action indisponible : abonnement expiré ou restaurant bloqué',
+    on: {
+      click: async (event) => {
+        const button = event.currentTarget;
+        setBusy(button, true);
+        try {
+          await handler();
+        } finally {
+          setBusy(button, false);
+        }
+      }
+    }
+  });
+}
+
+function orderActions(order) {
+  const actions = [];
+  const kitchen = state.role === 'kitchen' || state.role === 'owner';
+  const waiter = state.role === 'waiter' || state.role === 'owner';
+  if (order.status === 'new' && kitchen) actions.push(actionButton('Préparer', 'btn--primary', () => setStatus(order, 'preparing')));
+  if ((order.status === 'new' || order.status === 'preparing') && waiter) {
+    actions.push(actionButton('Livrée', order.status === 'new' ? 'btn--secondary' : 'btn--primary', () => setStatus(order, 'delivered')));
+  }
+  if (order.status === 'delivered' && !order.paid && waiter) {
+    actions.push(actionButton('Table payée', 'btn--primary', () => payTable(order.table_number)));
+  }
+  return actions;
+}
+
+function buildOrderCard(order) {
+  const items = order.items.map((item) => el('li', null, el('b', { text: `${item.qty}×` }), el('span', { text: String(item.name) })));
+  return el(
+    'article',
+    { class: ['order-card', state.fresh.has(order.id) ? 'is-fresh' : ''], dataset: { status: order.status, id: order.id } },
+    el(
+      'div',
+      { class: 'order-card__head' },
+      el('span', { class: 'order-card__table' }, el('small', { text: 'Table' }), String(order.table_number)),
+      el('span', { class: 'text-xs text-muted nowrap', dataset: { time: order.created_at }, text: timeLabel(order.created_at) })
+    ),
+    el('ul', { class: 'order-card__items' }, items),
+    order.note ? el('div', { class: 'order-card__note', text: order.note }) : null,
+    el(
+      'div',
+      { class: 'order-card__foot' },
+      el(
+        'div',
+        { class: 'stack stack--sm' },
+        el('strong', { text: money(order.total) }),
+        el('div', { class: 'cluster' }, [
+          el('span', { class: ['badge', BADGE_BY_STATUS[order.status]], text: ORDER_LABELS[order.status] }),
+          el('span', { class: ['badge', order.paid ? 'badge--paid' : 'badge--unpaid'], text: order.paid ? 'Payée' : 'À payer' })
+        ])
+      ),
+      el('div', { class: 'cluster' }, orderActions(order))
+    )
+  );
+}
+
+function renderOrders() {
+  if (!state.ready) return;
+  const groups = { new: [], preparing: [], delivered: [] };
+  for (const order of state.orders.values()) groups[order.status].push(order);
+  groups.new.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  groups.preparing.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  groups.delivered.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  groups.delivered = groups.delivered.slice(0, DELIVERED_LIMIT);
+  const keep = new Set();
+  const writable = canWrite();
+  for (const status of STATUSES) {
+    const list = $(`#list-${status}`);
+    const sorted = groups[status];
+    sorted.forEach((order, index) => {
+      const signature = `${order.status}|${order.paid}|${writable}|${state.role}`;
+      let entry = state.cards.get(order.id);
+      if (!entry || entry.signature !== signature) {
+        const node = buildOrderCard(order);
+        if (entry && entry.node.parentNode) entry.node.replaceWith(node);
+        entry = { node, signature };
+        state.cards.set(order.id, entry);
+      }
+      keep.add(order.id);
+      if (list.children[index] !== entry.node) list.insertBefore(entry.node, list.children[index] || null);
+    });
+    while (list.children.length > sorted.length) list.lastElementChild.remove();
+    $(`#count-${status}`).textContent = String(sorted.length);
+    $(`#filter-count-${status}`).textContent = String(sorted.length);
+  }
+  for (const [id, entry] of state.cards) {
+    if (keep.has(id)) continue;
+    entry.node.remove();
+    state.cards.delete(id);
+  }
+  const total = state.orders.size;
+  $('#orders-empty').hidden = total > 0;
+  $('#board').hidden = total === 0;
+  $('#orders-subtitle').textContent = `Aujourd'hui, ${formatDate(new Date().toISOString())}`;
+  const pending = groups.new.length;
+  const badge = $('#nav-orders-badge');
+  if (badge) {
+    badge.hidden = pending === 0;
+    badge.textContent = String(pending);
+  }
+  document.title = pending > 0 ? `(${pending}) ${BASE_TITLE}` : BASE_TITLE;
+}
+
+function renderTablesView() {
+  if (state.view !== 'tables') return;
+  const grid = $('#table-grid');
+  const numbers = new Set(state.tables.map((table) => table.number));
+  for (const order of state.orders.values()) numbers.add(order.table_number);
+  const sorted = Array.from(numbers).sort((a, b) => a - b);
+  $('#tables-empty').hidden = sorted.length > 0;
+  const writable = canWrite();
+  const canPay = state.role === 'owner' || state.role === 'waiter';
+  const keep = new Set();
+  sorted.forEach((number, index) => {
+    const meta = state.tables.find((table) => table.number === number);
+    let count = 0;
+    let open = 0;
+    let unpaid = 0;
+    for (const order of state.orders.values()) {
+      if (order.table_number !== number) continue;
+      count += 1;
+      if (order.status !== 'delivered') open += 1;
+      if (!order.paid) unpaid += cents(order.total.toFixed(2));
+    }
+    const signature = `${count}|${open}|${unpaid}|${meta ? meta.active : 'x'}|${meta ? meta.label : ''}|${writable}`;
+    let entry = state.tiles.get(number);
+    if (!entry || entry.signature !== signature) {
+      const kind = unpaid > 0 ? 'is-unpaid' : count > 0 ? 'is-paid' : 'is-empty';
+      const badgeClass = unpaid > 0 ? 'badge--unpaid' : count > 0 ? 'badge--paid' : 'badge--plain';
+      const badgeText = unpaid > 0 ? 'À payer' : count > 0 ? 'Payée' : 'Libre';
+      const node = el(
+        'article',
+        { class: ['table-tile', kind], dataset: { table: number } },
+        el('div', { class: 'row row--between' }, el('span', { class: 'table-tile__num', text: String(number) }), el('span', { class: ['badge', badgeClass], text: badgeText })),
+        meta && meta.label ? el('div', { class: 'text-sm text-strong truncate', text: meta.label }) : null,
+        el('div', { class: 'text-sm text-muted', text: meta && meta.active === false ? 'Table désactivée' : count === 0 ? 'Aucune commande' : `${count} commande${count > 1 ? 's' : ''}${open > 0 ? `, ${open} en cours` : ''}` }),
+        unpaid > 0 ? el('div', { class: 'text-strong', text: `${money(unpaid / 100)} à encaisser` }) : null,
+        unpaid > 0 && canPay
+          ? el('button', {
+              type: 'button',
+              class: 'btn btn--primary btn--sm',
+              text: 'Table payée',
+              disabled: !writable,
+              on: { click: () => payTable(number) }
+            })
+          : null
+      );
+      if (entry && entry.node.parentNode) entry.node.replaceWith(node);
+      entry = { node, signature };
+      state.tiles.set(number, entry);
+    }
+    keep.add(number);
+    if (grid.children[index] !== entry.node) grid.insertBefore(entry.node, grid.children[index] || null);
+  });
+  while (grid.children.length > sorted.length) grid.lastElementChild.remove();
+  for (const [number, entry] of state.tiles) {
+    if (keep.has(number)) continue;
+    entry.node.remove();
+    state.tiles.delete(number);
+  }
+}
+
+function renderCash(animate) {
+  const stats = state.stats || { orders_count: 0, total_amount: 0, paid_amount: 0 };
+  const total = Number(stats.total_amount) || 0;
+  const paid = Number(stats.paid_amount) || 0;
+  const remaining = Math.max(0, total - paid);
+  const percent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+  $('#cash-date').textContent = formatDate(new Date().toISOString());
+  const apply = (selector, value, formatter) => {
+    const node = $(selector);
+    if (animate) countUp(node, value, { format: formatter });
+    else node.textContent = formatter(value);
+  };
+  apply('#stat-orders', Number(stats.orders_count) || 0, (value) => String(Math.round(value)));
+  apply('#stat-total', total, money);
+  apply('#stat-paid', paid, money);
+  apply('#stat-remaining', remaining, money);
+  $('#cash-percent').textContent = `${percent} %`;
+  $('#cash-progress').style.setProperty('width', `${percent}%`);
+}
+
+function markDirty() {
+  state.menu.dirty = true;
+  $('#menu-dirty').hidden = false;
+}
+
+function iconButton(name, label, handler, extraStyles) {
+  const button = el(
+    'button',
+    { type: 'button', class: 'btn btn--ghost btn--icon btn--sm', aria: { label }, title: label, on: { click: handler } },
+    icon(name, 18)
+  );
+  if (extraStyles) button.firstChild.style.setProperty('transform', extraStyles);
+  return button;
+}
+
+function moveItem(list, index, delta) {
+  const target = index + delta;
+  if (target < 0 || target >= list.length) return false;
+  [list[index], list[target]] = [list[target], list[index]];
+  return true;
+}
+
+function setUploaderImage(label, url) {
+  const existing = $('img', label);
+  if (existing) existing.remove();
+  if (typeof url === 'string' && /^https:\/\//.test(url)) {
+    const image = el('img', { src: url, alt: '', width: 96, height: 96, decoding: 'async' });
+    image.addEventListener('error', () => image.remove());
+    label.append(image);
+  }
+}
+
+function itemRow(category, item) {
+  const input = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', aria: { label: 'Choisir une photo du plat' } });
+  const uploader = el('label', { class: 'uploader' }, icon('image', 24), input);
+  setUploaderImage(uploader, item.image);
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    uploader.classList.add('is-loading');
+    try {
+      item.image = await uploadImage(file);
+      setUploaderImage(uploader, item.image);
+      markDirty();
+      toast('Photo ajoutée. Pensez à enregistrer le menu.', { type: 'success' });
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      uploader.classList.remove('is-loading');
+    }
+  });
+  const name = el('input', { class: 'input', type: 'text', value: item.name, maxlength: 80, placeholder: 'Nom du plat', aria: { label: 'Nom du plat' } });
+  name.addEventListener('input', () => {
+    item.name = name.value;
+    name.removeAttribute('aria-invalid');
+    markDirty();
+  });
+  const price = el('input', { class: 'input', type: 'text', inputmode: 'decimal', value: item.price, maxlength: 10, placeholder: 'Prix', aria: { label: 'Prix' } });
+  price.addEventListener('input', () => {
+    item.price = price.value;
+    price.removeAttribute('aria-invalid');
+    markDirty();
+  });
+  const description = el('textarea', { class: 'textarea', rows: 2, maxlength: 300, placeholder: 'Description (facultatif)', aria: { label: 'Description' } });
+  description.value = item.description;
+  description.addEventListener('input', () => {
+    item.description = description.value;
+    markDirty();
+  });
+  const available = el('input', { type: 'checkbox', checked: item.available });
+  available.addEventListener('change', () => {
+    item.available = available.checked;
+    markDirty();
+  });
+  const list = category.items;
+  const position = list.indexOf(item);
+  return el(
+    'div',
+    { class: 'editor-item', dataset: { id: item.id } },
+    uploader,
+    el(
+      'div',
+      { class: 'stack stack--sm' },
+      el('div', { class: 'form-grid form-grid--price' }, name, price),
+      description,
+      el(
+        'div',
+        { class: 'row row--wrap' },
+        el('label', { class: 'switch' }, available, el('span', { class: 'switch__track' }), el('span', { class: 'text-sm', text: 'Disponible' })),
+        el('span', { class: 'grow' }),
+        item.image
+          ? el('button', {
+              type: 'button',
+              class: 'btn btn--ghost btn--sm',
+              text: 'Retirer la photo',
+              on: {
+                click: () => {
+                  item.image = null;
+                  markDirty();
+                  renderMenuEditor();
+                }
+              }
+            })
+          : null,
+        iconButton(
+          'chevron-down',
+          'Monter le plat',
+          () => {
+            if (moveItem(list, position, -1)) {
+              markDirty();
+              renderMenuEditor();
+            }
+          },
+          'rotate(180deg)'
+        ),
+        iconButton('chevron-down', 'Descendre le plat', () => {
+          if (moveItem(list, position, 1)) {
+            markDirty();
+            renderMenuEditor();
+          }
+        }),
+        iconButton('trash', 'Supprimer le plat', async () => {
+          const accepted = await confirmDialog({
+            title: 'Supprimer ce plat ?',
+            message: item.name ? `« ${item.name} » sera retiré du menu après l'enregistrement.` : 'Ce plat sera retiré du menu après l\'enregistrement.',
+            confirmLabel: 'Supprimer',
+            danger: true
+          });
+          if (!accepted) return;
+          list.splice(list.indexOf(item), 1);
+          markDirty();
+          renderMenuEditor();
+        })
+      )
+    )
+  );
+}
+
+function categoryCard(category) {
+  const categories = state.menu.draft.categories;
+  const position = categories.indexOf(category);
+  const name = el('input', { class: 'input', type: 'text', value: category.name, maxlength: 60, placeholder: 'Nom de la catégorie', aria: { label: 'Nom de la catégorie' } });
+  name.addEventListener('input', () => {
+    category.name = name.value;
+    name.removeAttribute('aria-invalid');
+    markDirty();
+  });
+  const head = el(
+    'div',
+    { class: 'editor-cat__head' },
+    el('div', { class: 'grow' }, name),
+    iconButton(
+      'chevron-down',
+      'Monter la catégorie',
+      () => {
+        if (moveItem(categories, position, -1)) {
+          markDirty();
+          renderMenuEditor();
+        }
+      },
+      'rotate(180deg)'
+    ),
+    iconButton('chevron-down', 'Descendre la catégorie', () => {
+      if (moveItem(categories, position, 1)) {
+        markDirty();
+        renderMenuEditor();
+      }
+    }),
+    iconButton('trash', 'Supprimer la catégorie', async () => {
+      const accepted = await confirmDialog({
+        title: 'Supprimer cette catégorie ?',
+        message: 'La catégorie et tous ses plats seront retirés du menu après l\'enregistrement.',
+        confirmLabel: 'Supprimer',
+        danger: true
+      });
+      if (!accepted) return;
+      categories.splice(categories.indexOf(category), 1);
+      markDirty();
+      renderMenuEditor();
+    })
+  );
+  return el(
+    'div',
+    { class: 'card editor-cat', dataset: { id: category.id } },
+    head,
+    category.items.map((item) => itemRow(category, item)),
+    el(
+      'div',
+      { class: 'card__body' },
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn btn--secondary btn--sm',
+          on: {
+            click: () => {
+              const total = categories.reduce((sum, entry) => sum + entry.items.length, 0);
+              if (category.items.length >= 100 || total >= 400) {
+                toast('Limite de plats atteinte.', { type: 'error' });
+                return;
+              }
+              category.items.push({ id: uid(), name: '', description: '', price: '', image: null, available: true });
+              markDirty();
+              renderMenuEditor();
+            }
+          }
+        },
+        icon('plus', 16),
+        'Ajouter un plat'
+      )
+    )
+  );
+}
+
+function renderMenuEditor() {
+  const draft = state.menu.draft;
+  if (!draft) return;
+  const root = $('#menu-editor');
+  clear(root);
+  $('#menu-currency').value = draft.currency;
+  $('#menu-dirty').hidden = !state.menu.dirty;
+  $('#menu-editor-empty').hidden = draft.categories.length > 0;
+  draft.categories.forEach((category) => root.append(categoryCard(category)));
+}
+
+function validateMenu() {
+  const draft = state.menu.draft;
+  const problems = [];
+  const categories = [];
+  let invalidNode = null;
+  draft.categories.forEach((category, categoryIndex) => {
+    const cardNode = $$('.editor-cat', $('#menu-editor'))[categoryIndex];
+    const categoryName = category.name.trim();
+    if (!categoryName) {
+      problems.push('Une catégorie n\'a pas de nom.');
+      const field = cardNode && $('.editor-cat__head .input', cardNode);
+      if (field) {
+        field.setAttribute('aria-invalid', 'true');
+        invalidNode = invalidNode || field;
+      }
+    }
+    const items = [];
+    category.items.forEach((item, itemIndex) => {
+      const row = cardNode && $$('.editor-item', cardNode)[itemIndex];
+      const itemName = item.name.trim();
+      const price = normalizeMoneyInput(item.price);
+      if (!itemName) {
+        problems.push('Un plat n\'a pas de nom.');
+        const field = row && $$('.input', row)[0];
+        if (field) {
+          field.setAttribute('aria-invalid', 'true');
+          invalidNode = invalidNode || field;
+        }
+      }
+      if (!price) {
+        problems.push(`Prix invalide pour « ${itemName || 'plat sans nom'} ».`);
+        const field = row && $$('.input', row)[1];
+        if (field) {
+          field.setAttribute('aria-invalid', 'true');
+          invalidNode = invalidNode || field;
+        }
+      }
+      items.push({ id: item.id, name: itemName, description: item.description.trim(), price: price || '0.00', image: item.image, available: item.available });
+    });
+    categories.push({ id: category.id, name: categoryName, items });
+  });
+  return { problems, invalidNode, payload: { currency: draft.currency, categories } };
+}
+
+async function saveMenu() {
+  const { problems, invalidNode, payload } = validateMenu();
+  if (problems.length > 0) {
+    toast(problems[0], { type: 'error' });
+    if (invalidNode) invalidNode.focus();
+    return;
+  }
+  const button = $('#menu-save');
+  setBusy(button, true);
+  try {
+    await api('/api/menu', { method: 'PUT', body: payload });
+    state.menu.dirty = false;
+    state.currency = payload.currency;
+    $('#menu-dirty').hidden = true;
+    renderAll();
+    toast('Menu enregistré. Il est visible par vos clients.', { type: 'success' });
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function setupMenuEditor() {
+  $('#menu-add-category').addEventListener('click', () => {
+    const draft = state.menu.draft;
+    if (draft.categories.length >= 30) {
+      toast('Maximum 30 catégories.', { type: 'error' });
+      return;
+    }
+    draft.categories.push({ id: uid(), name: '', items: [] });
+    markDirty();
+    renderMenuEditor();
+    const inputs = $$('.editor-cat__head .input', $('#menu-editor'));
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  });
+  $('#menu-save').addEventListener('click', saveMenu);
+  $('#menu-currency').addEventListener('change', (event) => {
+    state.menu.draft.currency = event.target.value === 'CDF' ? 'CDF' : 'USD';
+    markDirty();
+  });
+  window.addEventListener('beforeunload', (event) => {
+    if (!state.menu.dirty) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+}
+
+async function loadQr(number, image, placeholder) {
+  try {
+    let data = state.qr.get(number);
+    if (!data) {
+      data = await api(`/api/tables/${number}/qr`);
+      state.qr.set(number, data);
+    }
+    image.src = data.png;
+    image.hidden = false;
+    placeholder.remove();
+  } catch (error) {
+    placeholder.textContent = 'QR indisponible';
+  }
+}
+
+async function loadQrView() {
+  const grid = $('#qr-grid');
+  try {
+    const result = await api('/api/tables');
+    state.qrTables = result.tables;
+    state.tables = result.tables.map((table) => ({ number: table.number, label: table.label, active: table.active }));
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+    return;
+  }
+  clear(grid);
+  const tables = state.qrTables;
+  $('#qr-empty').hidden = tables.length > 0;
+  const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        entry.target.load();
+      }
+    },
+    { rootMargin: '200px' }
+  ) : null;
+  for (const table of tables) {
+    const image = el('img', { alt: `QR code de la table ${table.number}`, width: 190, height: 190 });
+    image.hidden = true;
+    const placeholder = el('div', { class: 'skeleton skeleton--card', aria: { hidden: 'true' } });
+    const card = el(
+      'article',
+      { class: 'qr-card', dataset: { table: table.number } },
+      el('div', { class: 'qr-card__title', text: `Table ${table.number}` }),
+      table.label ? el('div', { class: 'text-sm text-muted', text: table.label }) : null,
+      table.active ? null : el('span', { class: 'badge badge--blocked', text: 'Désactivée' }),
+      placeholder,
+      image,
+      el(
+        'div',
+        { class: 'cluster no-print', styles: { 'justify-content': 'center' } },
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn--secondary btn--sm',
+            on: {
+              click: async () => {
+                await loadQr(table.number, image, placeholder);
+                const data = state.qr.get(table.number);
+                if (data) downloadDataUrl(data.png, data.filename);
+              }
+            }
+          },
+          icon('download', 16),
+          'Télécharger'
+        ),
+        iconButton('edit', 'Nommer la table', () => openLabelDialog(table)),
+        iconButton('refresh', 'Régénérer le jeton', () => regenerateToken(table.number, image, placeholder)),
+        iconButton(table.active ? 'lock' : 'check', table.active ? 'Désactiver la table' : 'Réactiver la table', () => toggleTable(table)),
+        iconButton('trash', 'Supprimer la table', () => deleteTable(table))
+      )
+    );
+    card.load = () => loadQr(table.number, image, placeholder);
+    grid.append(card);
+    if (observer) observer.observe(card);
+    else card.load();
+  }
+  staggerIn($$('.qr-card', grid).slice(0, 12), { step: 40 });
+}
+
+async function regenerateToken(number, image, placeholder) {
+  const accepted = await confirmDialog({
+    title: `Régénérer la table ${number} ?`,
+    message: 'L\'ancien QR code cessera de fonctionner. Il faudra imprimer le nouveau.',
+    confirmLabel: 'Régénérer',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    await api(`/api/tables/${number}/regenerate`, { method: 'POST' });
+    state.qr.delete(number);
+    image.hidden = true;
+    await loadQr(number, image, placeholder);
+    toast('Nouveau QR code généré. Imprimez-le pour remplacer l\'ancien.', { type: 'success' });
+    await loadQrView();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function toggleTable(table) {
+  try {
+    await api(`/api/tables/${table.number}`, { method: 'PATCH', body: { active: !table.active } });
+    await loadQrView();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function deleteTable(table) {
+  const accepted = await confirmDialog({
+    title: `Supprimer la table ${table.number} ?`,
+    message: 'Son QR code ne fonctionnera plus. Les commandes déjà passées restent dans la caisse.',
+    confirmLabel: 'Supprimer',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    await api(`/api/tables/${table.number}`, { method: 'DELETE' });
+    state.qr.delete(table.number);
+    await loadQrView();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+let labelTarget = null;
+
+function openLabelDialog(table) {
+  labelTarget = table;
+  $('#dlg-label-title').textContent = `Nom de la table ${table.number}`;
+  $('#label-input').value = table.label || '';
+  setFormError($('#form-label'), '');
+  openDialog($('#dlg-label'));
+}
+
+function setupTableDialogs() {
+  $('#tables-add').addEventListener('click', () => {
+    setFormError($('#form-tables'), '');
+    openDialog($('#dlg-tables'));
+  });
+  $('#form-tables').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const count = Number(new FormData(form).get('count'));
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      setFormError(form, 'Choisissez un nombre entre 1 et 50.');
+      return;
+    }
+    const button = $('button[type="submit"]', form);
+    setBusy(button, true);
+    try {
+      await api('/api/tables', { method: 'POST', body: { count } });
+      closeDialog($('#dlg-tables'));
+      toast(`${count} table${count > 1 ? 's' : ''} créée${count > 1 ? 's' : ''}.`, { type: 'success' });
+      await loadQrView();
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  $('#form-label').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!labelTarget) return;
+    const button = $('button[type="submit"]', form);
+    setBusy(button, true);
+    try {
+      await api(`/api/tables/${labelTarget.number}`, { method: 'PATCH', body: { label: $('#label-input').value.trim() } });
+      closeDialog($('#dlg-label'));
+      await loadQrView();
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  $('#qr-print').addEventListener('click', async () => {
+    const cards = $$('.qr-card');
+    await Promise.all(cards.map((card) => card.load && card.load()));
+    window.print();
+  });
+}
+
+function initials(name) {
+  return (String(name).trim().charAt(0) || '?').toUpperCase();
+}
+
+async function loadTeam() {
+  try {
+    const result = await api('/api/team');
+    const members = $('#team-list');
+    clear(members);
+    for (const member of result.members) {
+      const isOwner = member.role === 'owner';
+      members.append(
+        el(
+          'div',
+          { class: 'list-item' },
+          el('span', { class: 'avatar', text: initials(member.display_name) }),
+          el(
+            'div',
+            { class: 'grow' },
+            el('div', { class: 'text-strong truncate', text: member.display_name }),
+            el('div', { class: 'text-xs text-muted truncate', text: member.email })
+          ),
+          el('span', { class: 'badge badge--plain', text: ROLE_LABELS[member.role] || member.role }),
+          member.active ? null : el('span', { class: 'badge badge--blocked', text: 'Désactivé' }),
+          isOwner
+            ? null
+            : el(
+                'div',
+                { class: 'cluster' },
+                el('button', {
+                  type: 'button',
+                  class: 'btn btn--secondary btn--sm',
+                  text: member.active ? 'Désactiver' : 'Réactiver',
+                  on: { click: () => toggleMember(member) }
+                }),
+                iconButton('trash', 'Supprimer le membre', () => deleteMember(member))
+              )
+        )
+      );
+    }
+    const invitations = $('#invite-list');
+    clear(invitations);
+    $('#invite-empty').hidden = result.invitations.length > 0;
+    for (const invitation of result.invitations) {
+      invitations.append(
+        el(
+          'div',
+          { class: 'list-item' },
+          el('span', { class: 'badge badge--plain', text: ROLE_LABELS[invitation.role] || invitation.role }),
+          el('div', { class: 'grow text-sm text-muted', text: `Expire le ${formatDateTime(invitation.expires_at)}` }),
+          iconButton('trash', 'Annuler l\'invitation', async () => {
+            try {
+              await api(`/api/team/invitations/${invitation.id}`, { method: 'DELETE' });
+              await loadTeam();
+            } catch (error) {
+              toast(errorMessage(error), { type: 'error' });
+            }
+          })
+        )
+      );
+    }
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function toggleMember(member) {
+  try {
+    await api(`/api/team/members/${member.user_id}`, { method: 'PATCH', body: { active: !member.active } });
+    await loadTeam();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function deleteMember(member) {
+  const accepted = await confirmDialog({
+    title: `Supprimer ${member.display_name} ?`,
+    message: 'Son compte sera supprimé définitivement. Cette action est irréversible.',
+    confirmLabel: 'Supprimer',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    await api(`/api/team/members/${member.user_id}`, { method: 'DELETE' });
+    await loadTeam();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function setupInviteDialog() {
+  const dialog = $('#dlg-invite');
+  const reset = () => {
+    $('#invite-form-zone').hidden = false;
+    $('#invite-result').hidden = true;
+    $('#invite-submit').hidden = false;
+    setFormError($('#form-invite'), '');
+  };
+  $('#invite-open').addEventListener('click', () => {
+    reset();
+    openDialog(dialog);
+  });
+  dialog.addEventListener('close', () => {
+    $('#invite-code').textContent = '';
+    if (state.view === 'team') loadTeam();
+  });
+  $('#form-invite').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = $('#invite-submit');
+    setBusy(button, true);
+    try {
+      const result = await api('/api/team/invitations', { method: 'POST', body: { role: $('#invite-role').value } });
+      $('#invite-code').textContent = result.code;
+      $('#invite-form-zone').hidden = true;
+      $('#invite-result').hidden = false;
+      button.hidden = true;
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  $('#invite-copy').addEventListener('click', async () => {
+    const ok = await copyText($('#invite-code').textContent);
+    toast(ok ? 'Code copié.' : 'Copie impossible. Recopiez le code à la main.', { type: ok ? 'success' : 'error' });
+  });
+}
+
+function stateBadgeClass(value) {
+  return `badge badge--${value}`;
+}
+
+async function loadBilling() {
+  try {
+    const data = await api('/api/billing');
+    state.billing = data;
+    $('#billing-badge').className = stateBadgeClass(data.state);
+    $('#billing-badge').textContent = STATE_LABELS[data.state] || data.state;
+    $('#billing-price').textContent = `${formatMoney(data.priceUsd, 'USD')} / mois`;
+    let until = 'Aucune échéance enregistrée.';
+    if (data.paidUntil) {
+      const left = daysUntil(data.paidUntil);
+      until =
+        left >= 0
+          ? `Abonnement valable jusqu'au ${formatDate(data.paidUntil)} (${left} jour${left > 1 ? 's' : ''} restant${left > 1 ? 's' : ''}).`
+          : `Abonnement expiré le ${formatDate(data.paidUntil)}.`;
+      if (data.state === 'grace' && data.graceEndsAt) until += ` Période de grâce jusqu'au ${formatDate(data.graceEndsAt)}.`;
+    }
+    $('#billing-until').textContent = until;
+    $('#pay-usd').hidden = !data.paymentsEnabled;
+    $('#pay-cdf').hidden = !(data.paymentsEnabled && data.currencies.includes('CDF'));
+    const history = $('#billing-history');
+    clear(history);
+    $('#billing-empty').hidden = data.payments.length > 0;
+    const statusLabels = { SUCCESS: ['Payé', 'badge--done'], PENDING: ['En attente', 'badge--prep'], FAILED: ['Échoué', 'badge--new'] };
+    for (const payment of data.payments) {
+      const [label, cls] = statusLabels[payment.status] || [payment.status, 'badge--plain'];
+      history.append(
+        el(
+          'div',
+          { class: 'list-item' },
+          el(
+            'div',
+            { class: 'grow' },
+            el('div', { class: 'text-strong', text: formatMoney(payment.amount, payment.currency) }),
+            el('div', { class: 'text-xs text-muted', text: `${formatDateTime(payment.created_at)} · ${payment.source === 'manual' ? 'Manuel' : 'SasPay'}` })
+          ),
+          el('span', { class: ['badge', cls], text: label })
+        )
+      );
+    }
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function startCheckout(currency, button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/billing/checkout', { method: 'POST', body: { currency } });
+    const target = new URL(result.checkoutUrl);
+    if (target.protocol !== 'https:' || !/(^|\.)saspay\.me$/.test(target.hostname)) throw new ApiError(502, 'Adresse de paiement invalide.');
+    window.location.assign(target.toString());
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+    setBusy(button, false);
+  }
+}
+
+async function refreshBilling(button) {
+  setBusy(button, true);
+  try {
+    const result = await api('/api/billing/refresh', { method: 'POST' });
+    state.restaurant = { ...state.restaurant, ...result.restaurant };
+    renderSubscription();
+    renderIdentity();
+    renderAll();
+    await loadBilling();
+    if (computeState(state.restaurant) === 'active') {
+      $('#banner-paid').hidden = false;
+      setTimeout(() => {
+        $('#banner-paid').hidden = true;
+      }, 12000);
+    }
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function setupBilling() {
+  $('#pay-usd').addEventListener('click', (event) => startCheckout('USD', event.currentTarget));
+  $('#pay-cdf').addEventListener('click', (event) => startCheckout('CDF', event.currentTarget));
+  $('#billing-refresh').addEventListener('click', (event) => refreshBilling(event.currentTarget));
+  $('#banner-pay').addEventListener('click', () => showView('billing'));
+}
+
+async function pollAfterPayment() {
+  showView('billing');
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    await refreshBilling($('#billing-refresh'));
+    if (computeState(state.restaurant) === 'active') return;
+    await sleep(4000);
+  }
+}
+
+function renderSettings() {
+  const restaurant = state.restaurant;
+  $('#settings-name').value = restaurant.name;
+  setUploaderImage($('#logo-uploader'), restaurant.logoUrl);
+  $('#menu-link').value = `${window.location.origin}/?r=${restaurant.slug}`;
+}
+
+function setupSettings() {
+  $('#logo-input').addEventListener('change', async (event) => {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const uploader = $('#logo-uploader');
+    uploader.classList.add('is-loading');
+    try {
+      const url = await uploadImage(file);
+      await api('/api/restaurant', { method: 'PATCH', body: { logoUrl: url } });
+      state.restaurant.logoUrl = url;
+      setUploaderImage(uploader, url);
+      renderIdentity();
+      toast('Logo mis à jour.', { type: 'success' });
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      uploader.classList.remove('is-loading');
+    }
+  });
+  const form = $('#settings-form');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(form, '');
+    const name = $('#settings-name').value.trim();
+    if (name.length < 2) {
+      setFormError(form, 'Le nom doit contenir au moins 2 caractères.');
+      return;
+    }
+    const button = $('button[type="submit"]', form);
+    setBusy(button, true);
+    try {
+      await api('/api/restaurant', { method: 'PATCH', body: { name } });
+      state.restaurant.name = name;
+      renderIdentity();
+      toast('Nom enregistré.', { type: 'success' });
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  $('#copy-link').addEventListener('click', async () => {
+    const ok = await copyText($('#menu-link').value);
+    toast(ok ? 'Lien copié.' : 'Copie impossible.', { type: ok ? 'success' : 'error' });
+  });
+}
+
+function updateSoundButton() {
+  const button = $('#sound-toggle');
+  button.setAttribute('aria-pressed', String(state.soundOn));
+  button.setAttribute('aria-label', state.soundOn ? 'Alerte sonore activée' : 'Alerte sonore désactivée');
+  clear(button);
+  button.append(icon(state.soundOn ? 'bell' : 'x', 20));
+}
+
+function setupChrome() {
+  state.drawer = createDrawer({ panel: $('#app-drawer'), overlay: $('#app-overlay'), openers: [$('#app-nav-toggle')], side: 'right' });
+  $('#app-drawer-close').addEventListener('click', () => state.drawer.close());
+  $('#sound-toggle').addEventListener('click', () => {
+    state.soundOn = !state.soundOn;
+    store.set(SOUND_KEY, state.soundOn);
+    updateSoundButton();
+    if (state.soundOn) playAlert();
+    toast(state.soundOn ? 'Alerte sonore activée.' : 'Alerte sonore désactivée.');
+  });
+  updateSoundButton();
+  for (const id of ['#logout-side', '#logout-drawer']) {
+    $(id).addEventListener('click', () => signOut());
+  }
+  $$('#orders-filter button').forEach((button) => {
+    button.addEventListener('click', () => {
+      $$('#orders-filter button').forEach((node) => node.classList.toggle('is-active', node === button));
+      $('#board').dataset.mobileFilter = button.dataset.filter;
+    });
+  });
+  $('#pending-refresh').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    setBusy(button, true);
+    try {
+      await loadApp();
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      setBusy(button, false);
+    }
+  });
+  window.addEventListener('hashchange', () => {
+    if ($('#view-app').hidden || !state.ready) return;
+    const id = window.location.hash.slice(1);
+    if (id && id !== state.view) showView(id, { silent: true });
+  });
+  setupInstall();
+}
+
+function setupInstall() {
+  const buttons = [$('#install-side'), $('#install-drawer')];
+  const update = () => buttons.forEach((button) => {
+    button.hidden = !canPromptInstall();
+  });
+  buttons.forEach((button) =>
+    button.addEventListener('click', async () => {
+      await promptInstall();
+      update();
+    })
+  );
+  window.addEventListener('tablo:install-available', update);
+  window.addEventListener('tablo:installed', update);
+  update();
+  if (isIos() && !isStandalone() && !store.get(IOS_HINT_KEY, false)) $('#install-card').hidden = false;
+  $('#install-dismiss').addEventListener('click', () => {
+    store.set(IOS_HINT_KEY, true);
+    $('#install-card').hidden = true;
+  });
+}
+
+async function signOut(message) {
+  stopRealtime();
+  await logout();
+  state.me = null;
+  state.restaurant = null;
+  state.orders = new Map();
+  state.cards = new Map();
+  state.tiles = new Map();
+  state.qr = new Map();
+  state.menu = { draft: null, dirty: false, version: 0 };
+  $$('#list-new, #list-preparing, #list-delivered, #table-grid, #qr-grid').forEach((node) => clear(node));
+  document.title = BASE_TITLE;
+  showAuth('login', message);
+}
+
+function initialView() {
+  const wanted = window.location.hash.slice(1);
+  if (NAV.some((item) => item.id === wanted && item.roles.includes(state.role))) return wanted;
+  return 'orders';
+}
+
+async function loadApp() {
+  let me;
+  try {
+    me = await fetchMe();
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) await logout();
+    throw error;
+  }
+  state.me = me;
+  state.role = me.member.role;
+  state.restaurant = me.restaurant;
+  state.ready = false;
+  $('#view-auth').hidden = true;
+  $('#view-app').hidden = false;
+  $('#live-indicator').hidden = false;
+  $('#sound-toggle').hidden = false;
+  buildNav();
+  renderIdentity();
+  renderSubscription();
+  if (me.restaurant.status !== 'approved') {
+    stopRealtime();
+    showStateScreen();
+    finishLoading();
+    return;
+  }
+  await Promise.all([loadMenuDocument(), loadOrders(), loadStats(), loadTables()]);
+  state.ready = true;
+  await startRealtime();
+  const params = getParams();
+  const paid = params.get('paid') === '1';
+  if (paid) stripParams(['paid']);
+  showView(initialView(), { silent: false });
+  finishLoading();
+  observeReveal();
+  if (paid && state.role === 'owner') pollAfterPayment();
+}
+
+async function refreshOnResume() {
+  if ($('#view-app').hidden || !state.ready) return;
+  try {
+    const me = await fetchMe();
+    state.restaurant = me.restaurant;
+    renderSubscription();
+    renderIdentity();
+    await Promise.all([loadOrders(), loadStats()]);
+    renderAll();
+    if (state.view === 'cash') renderCash(false);
+  } catch (error) {
+    return;
+  }
+}
+
+async function boot() {
+  registerServiceWorker();
+  hydrateIcons();
+  setupDialogs();
+  setupAuthForms();
+  setupChrome();
+  setupMenuEditor();
+  setupTableDialogs();
+  setupInviteDialog();
+  setupBilling();
+  setupSettings();
+  wakeServer();
+  window.addEventListener('tablo:session-expired', () => {
+    if ($('#view-app').hidden) return;
+    signOut('Votre session a expiré. Reconnectez-vous.');
+  });
+  onResume(refreshOnResume);
+  let session = null;
+  try {
+    session = await getSession();
+  } catch (error) {
+    session = null;
+  }
+  if (!session) {
+    showAuth();
+    return;
+  }
+  try {
+    await loadApp();
+  } catch (error) {
+    showAuth('login', errorMessage(error));
+  }
+}
+
+boot().catch(() => {
+  finishLoading();
+  $('#view-auth').hidden = false;
+});

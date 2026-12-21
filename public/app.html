@@ -6,13 +6,13 @@
   <title>Espace restaurant - Tablo</title>
   <meta name="description" content="Connectez-vous à votre espace Tablo pour gérer les commandes, le menu, les tables et la caisse de votre restaurant.">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#D40A1C">
+  <meta name="theme-color" content="#b80817">
   <meta name="color-scheme" content="light">
   <meta name="format-detection" content="telephone=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tablo">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" href="/icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
@@ -30,17 +30,26 @@
   <meta property="og:url" content="%%APP_URL%%/app.html">
   <meta property="og:image" content="%%OG_IMAGE%%">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/shell.css">
   <link rel="modulepreload" href="/core.js">
   <script src="/vendor/supabase.js" defer></script>
   <script type="module" src="/staff.js"></script>
 </head>
-<body>
+<body class="shell shell--app">
   <div class="page-loader" id="page-loader" role="status" aria-live="polite">
-    <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement de Tablo" width="56" height="56">
+    <div class="loader-mark">
+      <span class="loader-mark__ring"></span>
+      <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement de Tablo" width="64" height="64">
+    </div>
   </div>
 
   <div class="auth" id="view-auth" hidden>
     <aside class="auth__aside">
+      <div class="auth-scene" aria-hidden="true">
+        <span class="auth-scene__shape auth-scene__shape--1"></span>
+        <span class="auth-scene__shape auth-scene__shape--2"></span>
+        <span class="auth-scene__shape auth-scene__shape--3"></span>
+      </div>
       <a class="brand" href="/" aria-label="Tablo, accueil">
         <img class="logo-img" src="/icons/icon-96.png" alt="" width="40" height="40">
         <span>Tablo</span>
@@ -66,16 +75,6 @@
         <section id="panel-login" data-panel="login">
           <h2 class="auth__title">Connexion</h2>
           <p class="auth__sub">Accédez à votre espace restaurant.</p>
-          <button class="btn btn--google btn--lg btn--block" id="google-login-btn" type="button">
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-            </svg>
-            <span>Continuer avec Google</span>
-          </button>
-          <div class="auth-divider" aria-hidden="true"><span>ou</span></div>
           <form id="login-form" class="stack" novalidate>
             <div class="field">
               <label class="label" for="login-email">Adresse e-mail</label>
@@ -189,12 +188,14 @@
       <nav class="sidebar__nav" id="sidebar-nav" aria-label="Sections"></nav>
       <div class="sidebar__foot">
         <button class="btn btn--secondary btn--sm btn--block" id="install-side" type="button" hidden>Installer l'application</button>
-        <div class="user-chip">
-          <span class="avatar" id="user-avatar">T</span>
-          <div class="grow">
-            <div class="text-strong truncate" id="user-name"></div>
-            <div class="text-xs text-muted" id="user-role"></div>
-          </div>
+        <div class="user-chip user-chip--foot">
+          <button class="user-chip__main" id="side-profile" type="button" data-view="profile" aria-label="Ouvrir mon profil">
+            <span class="avatar" id="user-avatar">T</span>
+            <span class="grow">
+              <span class="text-strong truncate" id="user-name"></span>
+              <span class="text-xs text-muted" id="user-role"></span>
+            </span>
+          </button>
           <button class="btn btn--ghost btn--icon btn--sm" id="logout-side" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="18"></span></button>
         </div>
       </div>
@@ -202,14 +203,7 @@
 
     <div class="grow">
       <header class="topbar">
-        <a class="topbar__brand brand" href="/app.html" aria-label="Tablo, espace restaurant">
-          <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
-        </a>
-        <button class="nav-toggle" id="app-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-drawer">
-          <span class="nav-toggle__bar"></span>
-          <span class="nav-toggle__bar"></span>
-          <span class="nav-toggle__bar"></span>
-        </button>
+        <a class="topbar__brand brand" href="/app.html" aria-label="Tablo, espace restaurant"><img class="logo-img" src="/icons/icon-96.png" alt="" width="32" height="32"></a>
         <h1 class="topbar__title grow truncate" id="topbar-title">Commandes</h1>
         <span class="live" id="live-indicator">En direct</span>
         <button class="btn btn--ghost btn--icon" id="sound-toggle" type="button" aria-pressed="true" aria-label="Alerte sonore activée"><span data-icon="bell" data-size="20"></span></button>
@@ -249,6 +243,7 @@
             <h3>Votre restaurant est en cours de validation</h3>
             <p>Notre équipe vérifie votre inscription. Vous pourrez configurer votre menu dès qu'elle sera acceptée.</p>
             <button class="btn btn--secondary" id="pending-refresh" type="button"><span data-icon="refresh" data-size="18"></span>Actualiser le statut</button>
+            <button class="btn btn--ghost" type="button" data-logout><span data-icon="logout" data-size="18"></span>Se déconnecter</button>
           </div>
         </section>
 
@@ -257,6 +252,7 @@
             <div class="empty__icon"><span data-icon="alert" data-size="28"></span></div>
             <h3>Inscription refusée</h3>
             <p>Votre restaurant n'a pas été accepté. Contactez l'équipe Tablo pour en savoir plus.</p>
+            <button class="btn btn--ghost" type="button" data-logout><span data-icon="logout" data-size="18"></span>Se déconnecter</button>
           </div>
         </section>
 
@@ -435,6 +431,44 @@
           </div>
         </section>
 
+        <section data-panel-view="profile" hidden>
+          <div class="profile">
+            <div class="profile__hero">
+              <label class="profile__avatar" id="profile-avatar-label">
+                <span class="profile__avatar-fallback" id="profile-avatar-fallback">T</span>
+                <img id="profile-avatar-img" alt="" hidden>
+                <span class="profile__avatar-edit"><span data-icon="camera" data-size="16"></span></span>
+                <input type="file" id="avatar-input" accept="image/jpeg,image/png,image/webp" aria-label="Changer ma photo de profil">
+              </label>
+              <div class="profile__id">
+                <h1 id="profile-name">Mon profil</h1>
+                <p id="profile-meta" class="text-sm"></p>
+                <span class="badge" id="profile-state"></span>
+              </div>
+            </div>
+
+            <form class="card card--pad stack" id="profile-form" novalidate>
+              <div class="field">
+                <label class="label" for="profile-display">Mon nom</label>
+                <input class="input" id="profile-display" name="displayName" type="text" maxlength="80" autocomplete="name" required>
+              </div>
+              <div class="field">
+                <label class="label" for="profile-email">Adresse e-mail</label>
+                <input class="input" id="profile-email" type="email" readonly>
+              </div>
+              <div class="form-error" data-form-error role="alert" hidden></div>
+              <button class="btn btn--primary btn--block" type="submit">Enregistrer mon profil</button>
+            </form>
+
+            <div class="menu-list" id="profile-links"></div>
+
+            <div class="stack">
+              <button class="btn btn--secondary btn--block" id="install-profile" type="button" hidden><span data-icon="download" data-size="18"></span>Installer l'application</button>
+              <button class="btn btn--danger-soft btn--block" id="logout-profile" type="button"><span data-icon="logout" data-size="18"></span>Se déconnecter</button>
+            </div>
+          </div>
+        </section>
+
         <section data-panel-view="settings" hidden>
           <div class="page-head">
             <div>
@@ -492,30 +526,13 @@
         <span class="mobile-tabs__icon" data-icon="utensils" data-size="21"></span>
         <span class="mobile-tabs__label">Menu</span>
       </button>
-      <button class="mobile-tabs__item" type="button" id="mobile-tabs-more" aria-label="Plus d'options" aria-expanded="false" aria-controls="app-drawer">
-        <span class="mobile-tabs__icon" data-icon="grid" data-size="21"></span>
-        <span class="mobile-tabs__label">Plus</span>
+      <button class="mobile-tabs__item" type="button" data-view="profile" aria-label="Mon profil">
+        <span class="mobile-tabs__icon" data-icon="user" data-size="22"></span>
+        <span class="mobile-tabs__avatar" id="tab-avatar" hidden></span>
+        <span class="mobile-tabs__label">Profil</span>
       </button>
     </nav>
   </div>
-
-  <div class="drawer-overlay" id="app-overlay" hidden></div>
-  <aside class="drawer" id="app-drawer" data-side="bottom" aria-label="Menu complémentaire" hidden>
-    <div class="drawer__header">
-      <a class="brand" href="/app.html" aria-label="Tablo, espace restaurant">
-        <img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36">
-        <span>Tablo</span>
-      </a>
-      <button class="btn btn--ghost btn--icon" id="app-drawer-close" type="button" aria-label="Fermer le menu"><span data-icon="x" data-size="22"></span></button>
-    </div>
-    <div class="drawer__body">
-      <nav class="drawer__nav" id="drawer-nav" aria-label="Sections"></nav>
-    </div>
-    <div class="drawer__footer">
-      <button class="btn btn--secondary btn--block" id="install-drawer" type="button" hidden>Installer l'application</button>
-      <button class="btn btn--ghost btn--block" id="logout-drawer" type="button"><span data-icon="logout" data-size="18"></span>Se déconnecter</button>
-    </div>
-  </aside>
 
   <dialog class="dialog" id="dlg-tables" aria-labelledby="dlg-tables-title">
     <form class="dialog__body" id="form-tables" novalidate>

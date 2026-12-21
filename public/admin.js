@@ -140,7 +140,22 @@ function showLogin(panel, message) {
   finishLoading();
 }
 
+function setupPasswordToggles() {
+  $$('[data-toggle-password]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.togglePassword);
+      if (!input) return;
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+      clear(btn);
+      btn.append(icon(show ? 'eyeOff' : 'eye', 20));
+    });
+  });
+}
+
 function setupAuth() {
+  setupPasswordToggles();
   $$('[data-go]').forEach((button) => button.addEventListener('click', () => switchPanel(button.dataset.go)));
 
   const loginForm = $('#login-form');
@@ -156,9 +171,20 @@ function setupAuth() {
     setBusy(button, true);
     try {
       const result = await api('/api/admin/login', { method: 'POST', auth: false, body: { email: values.email.toLowerCase(), password: values.password } });
-      state.challenge = result.challenge;
       state.email = values.email.toLowerCase();
       loginForm.reset();
+      if (result.step === 'done') {
+        sessionStore.set(SESSION_KEY, {
+          accessToken: result.accessToken,
+          adminSession: result.adminSession,
+          email: state.email,
+          exp: Date.now() + Number(result.expiresIn) * 1000
+        });
+        state.challenge = null;
+        await startAdmin();
+        return;
+      }
+      state.challenge = result.challenge;
       if (result.step === 'enroll') {
         const image = $('#enroll-qr');
         image.src = result.qr;
@@ -189,7 +215,7 @@ function setupAuth() {
       await api('/api/admin/register', { method: 'POST', auth: false, body: { email: values.email.toLowerCase(), password: values.password } });
       registerForm.reset();
       switchPanel('login');
-      toast('Compte créé. Connectez-vous pour activer la double authentification.', { type: 'success' });
+      toast('Compte créé. Vous pouvez maintenant vous connecter.', { type: 'success' });
     } catch (error) {
       setFormError(registerForm, errorMessage(error));
     } finally {
@@ -647,9 +673,15 @@ async function startAdmin() {
 }
 
 function setupChrome() {
-  state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [$('#admin-nav-toggle')], side: 'right' });
+  state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [$('#admin-nav-toggle')], side: 'bottom' });
   $('#admin-drawer-close').addEventListener('click', () => state.drawer.close());
-  for (const id of ['#logout-side', '#logout-drawer']) $(id).addEventListener('click', () => signOut());
+  for (const id of ['#logout-side', '#logout-drawer', '#logout-top']) {
+    const node = $(id);
+    if (node) node.addEventListener('click', () => signOut());
+  }
+  $$('#mobile-tabs [data-view]').forEach((tab) => {
+    tab.addEventListener('click', () => showView(tab.dataset.view));
+  });
   const reload = debounce(() => loadRestaurants(), 300);
   $('#filter-search').addEventListener('input', reload);
   $('#filter-status').addEventListener('change', () => loadRestaurants());

@@ -1097,8 +1097,7 @@ app.get(
 app.post(
   '/api/tables',
   staff(['owner'], { write: true }),
-  wrap(async (req, res) => {
-    const body = z.object({ count: z.number().int().min(1).max(50) }).strict().parse(req.body);
+  wrap(async (req, res) => {const body = z.object({ count: z.number().int().min(1).max(50) }).strict().parse(req.body);
     const rid = req.ctx.restaurant.id;
     const { data: last, error } = await db
       .from('restaurant_tables')
@@ -1581,6 +1580,7 @@ adminRouter.get(
     });
   })
 );
+
 adminRouter.post(
   '/restaurants/:id/approve',
   wrap(async (req, res) => {
@@ -1610,3 +1610,44 @@ adminRouter.post(
     res.json({ ok: true });
   })
 );
+
+const simpleAdminAction = (action, patch) =>
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data, error } = await db.from('restaurants').update(patch).eq('id', id).select('id,slug').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, 'Restaurant introuvable');
+    menuCache.delete(data.slug);
+    await audit(req.admin, action, id, {});
+    res.json({ ok: true });
+  });
+
+adminRouter.post('/restaurants/:id/reject', simpleAdminAction('restaurant_refuse', { status: 'rejected' }));
+adminRouter.post('/restaurants/:id/block', simpleAdminAction('restaurant_bloque', { blocked_manually: true }));
+adminRouter.post('/restaurants/:id/unblock', simpleAdminAction('restaurant_reactive', { blocked_manually: false }));
+
+adminRouter.patch(
+  '/restaurants/:id/subscription',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const body = z
+      .object({
+        priceUsd: z.number().min(0).max(100000).optional(),
+        paidUntil: z.string().datetime({ offset: true }).optional(),
+        graceDays: z.number().int().min(0).max(30).optional()
+      })
+      .strict()
+      .refine((value) => Object.keys(value).length > 0)
+      .parse(req.body);
+    const update = {};
+    if (body.priceUsd !== undefined) update.price_usd = Math.round(body.priceUsd * 100) / 100;
+    if (body.paidUntil !== undefined) update.paid_until = new Date(body.paidUntil).toISOString();
+    if (body.graceDays !== undefined) update.grace_days = body.graceDays;
+    const { data, error } = await db.from('restaurants').update(update).eq('id', id).select('id').maybeSingle();
+    if (error) throw error;
+    if (!data) throw new HttpError(404, 'Restaurant introuvable');
+    await audit(req.admin, 'abonnement_modifie', id, update);
+    res.json({ ok: true });
+  })
+);
+    

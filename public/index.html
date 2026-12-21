@@ -2,375 +2,143 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#B80817">
   <title>%%OG_TITLE%%</title>
   <meta name="description" content="%%OG_DESCRIPTION%%">
-  <meta name="theme-color" content="#D40A1C">
-  <meta name="color-scheme" content="light">
-  <meta name="format-detection" content="telephone=no">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Tablo">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="canonical" href="%%OG_URL%%">
-  <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/favicon.ico" sizes="any">
-  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
-  <link rel="apple-touch-icon" href="/icons/icon-180.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
-  <link rel="apple-touch-icon" sizes="167x167" href="/icons/icon-167.png">
-  <link rel="apple-touch-icon" sizes="152x152" href="/icons/icon-152.png">
-  <link rel="apple-touch-icon" sizes="120x120" href="/icons/icon-120.png">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Tablo">
-  <meta property="og:locale" content="fr_FR">
   <meta property="og:title" content="%%OG_TITLE%%">
   <meta property="og:description" content="%%OG_DESCRIPTION%%">
-  <meta property="og:url" content="%%OG_URL%%">
   <meta property="og:image" content="%%OG_IMAGE%%">
-  <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="%%OG_TITLE%%">
-  <meta name="twitter:description" content="%%OG_DESCRIPTION%%">
-  <meta name="twitter:image" content="%%OG_IMAGE%%">
+  <meta property="og:url" content="%%OG_URL%%">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
-  <link rel="modulepreload" href="/core.js">
-  <script type="module" src="/client.js"></script>
+  <link rel="stylesheet" href="/menu.css">
 </head>
-<body>
-  <div class="page-loader" id="page-loader" role="status" aria-live="polite">
-    <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement de Tablo" width="56" height="56">
-  </div>
+<body class="fb-body">
+  <div id="app" class="fb-shell">
+    <section id="state-loading" class="fb-state" aria-live="polite">
+      <div class="fb-loader" aria-hidden="true"></div>
+      <p class="fb-state__title">Chargement du menu…</p>
+    </section>
 
-  <div id="view-home" hidden>
-    <a class="sr-only" href="#contenu">Aller au contenu</a>
+    <section id="state-empty" class="fb-state" hidden>
+      <div class="fb-brand-mark" aria-hidden="true">T</div>
+      <h1 class="fb-state__title">Scannez le QR code de votre table</h1>
+      <p class="fb-state__text">Ouvrez le menu directement depuis la table pour parcourir les plats et commander.</p>
+      <a class="fb-btn fb-btn--white" href="/app.html">Espace restaurant</a>
+    </section>
 
-    <header class="site-header" id="site-header">
-      <div class="container site-header__inner">
-        <a class="brand" href="/" aria-label="Tablo, accueil">
-          <img class="logo-img" src="/icons/icon-96.png" alt="" width="38" height="38">
-          <span>Tablo</span>
-        </a>
-        <nav class="site-nav" aria-label="Navigation principale">
-          <a href="#fonctionnalites">Fonctionnalités</a>
-          <a href="#fonctionnement">Fonctionnement</a>
-          <a href="#tarif">Tarif</a>
-          <a href="/app.html">Connexion</a>
-        </nav>
-        <div class="site-header__actions">
-          <a class="btn btn--light btn--sm hide-mobile" id="header-cta" href="/app.html#inscription">Créer mon restaurant</a>
-          <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="drawer">
-            <span class="nav-toggle__bar"></span>
-            <span class="nav-toggle__bar"></span>
-            <span class="nav-toggle__bar"></span>
-          </button>
+    <section id="state-error" class="fb-state" hidden>
+      <div class="fb-brand-mark" aria-hidden="true">!</div>
+      <h1 class="fb-state__title" id="error-title">Menu indisponible</h1>
+      <p class="fb-state__text" id="error-message">Impossible de charger ce restaurant pour le moment.</p>
+      <button type="button" class="fb-btn fb-btn--white" id="btn-retry">Réessayer</button>
+    </section>
+
+    <main id="menu-view" class="fb-main" hidden>
+      <header class="fb-hero">
+        <div class="fb-hero__inner">
+          <div class="fb-hero__logo-wrap">
+            <img id="resto-logo" class="fb-hero__logo" alt="Logo du restaurant" hidden>
+            <div id="resto-monogram" class="fb-hero__monogram" aria-hidden="true">R</div>
+          </div>
+          <h1 id="resto-name" class="fb-hero__name">Restaurant</h1>
+          <div id="table-badge" class="fb-hero__table" hidden>Table 1</div>
+          <div class="fb-hero__menu-word" aria-label="Menu">
+            <span class="fb-hero__rule" aria-hidden="true"></span>
+            <span class="fb-hero__menu-label">MENU</span>
+            <span class="fb-hero__rule" aria-hidden="true"></span>
+          </div>
+          <p id="mode-notice" class="fb-hero__notice" hidden>Mode consultation. Scannez le QR code de votre table pour commander.</p>
         </div>
-      </div>
-    </header>
+      </header>
 
-    <div class="drawer-overlay" id="drawer-overlay" hidden></div>
-    <aside class="drawer" id="drawer" data-side="right" aria-label="Menu de navigation" hidden>
-      <div class="drawer__header">
-        <a class="brand" href="/" aria-label="Tablo, accueil">
-          <img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36">
-          <span>Tablo</span>
-        </a>
-        <button class="btn btn--ghost btn--icon" id="drawer-close" type="button" aria-label="Fermer le menu">
-          <span data-icon="x" data-size="22"></span>
-        </button>
-      </div>
-      <div class="drawer__body">
-        <nav class="drawer__nav" aria-label="Menu mobile">
-          <a class="drawer__link" href="#fonctionnalites"><span data-icon="bolt"></span>Fonctionnalités</a>
-          <a class="drawer__link" href="#fonctionnement"><span data-icon="list"></span>Fonctionnement</a>
-          <a class="drawer__link" href="#tarif"><span data-icon="wallet"></span>Tarif</a>
-          <a class="drawer__link" href="/app.html"><span data-icon="user"></span>Connexion</a>
-          <a class="drawer__link" href="/app.html#invitation"><span data-icon="users"></span>J'ai un code d'invitation</a>
-        </nav>
-      </div>
-      <div class="drawer__footer">
-        <a class="btn btn--primary btn--block" href="/app.html#inscription">Créer mon restaurant</a>
-        <a class="btn btn--secondary btn--block" href="/app.html">Se connecter</a>
-      </div>
-    </aside>
+      <nav id="category-bar" class="fb-cats" aria-label="Catégories du menu" hidden></nav>
 
-    <main id="contenu">
-      <section class="hero">
-        <div class="container hero__grid">
-          <div>
-            <span class="hero__badge anim-fade-up"><span data-icon="qr" data-size="16"></span>Menu numérique et commandes par QR code</span>
-            <h1 class="hero__title anim-fade-up delay-1">Vos clients scannent, commandent, et la cuisine reçoit tout en direct.</h1>
-            <p class="hero__lead anim-fade-up delay-2">Tablo remplace les menus papier et les prises de commande à la volée. Un QR code par table, une cuisine synchronisée, une caisse claire.</p>
-            <div class="hero__actions anim-fade-up delay-3">
-              <a class="btn btn--light btn--lg" href="/app.html#inscription">Créer mon restaurant<span data-icon="arrow-right" data-size="18"></span></a>
-              <a class="btn btn--outline-light btn--lg" href="#fonctionnement">Voir comment ça marche</a>
+      <section class="fb-book-wrap" aria-label="Catalogue des plats">
+        <div class="fb-book-meta">
+          <span id="book-count" class="fb-book-meta__count"></span>
+          <span id="book-page-top" class="fb-book-meta__page"></span>
+        </div>
+
+        <div id="book-stage" class="fb-stage">
+          <article id="book-page" class="fb-page" aria-live="polite">
+            <div id="dishes-list" class="fb-dishes"></div>
+            <div id="dishes-empty" class="fb-dishes-empty" hidden>
+              <p>Aucun plat disponible dans cette catégorie pour le moment.</p>
             </div>
-            <div class="hero__proof anim-fade-up delay-4">
-              <div><strong>Temps réel</strong><span>Cuisine, salle et caisse</span></div>
-              <div><strong>1 QR code</strong><span>Par table, avec jeton secret</span></div>
-              <div><strong>USD et CDF</strong><span>Abonnement par Mobile Money</span></div>
-            </div>
-          </div>
-
-          <div class="hero__visual" aria-hidden="true">
-            <div class="phone">
-              <div class="phone__screen">
-                <header class="mock-head">
-                  <img class="logo-img" src="/icons/icon-96.png" alt="" width="34" height="34">
-                  <div><strong>Chez Mama Tablo</strong><small>Table 5</small></div>
-                </header>
-                <nav class="mock-chips"><span>Plats</span><span>Boissons</span><span>Desserts</span></nav>
-                <div class="mock-item"><div class="mock-thumb"></div><div class="mock-lines"><i></i><i></i></div><div class="mock-add"><span data-icon="plus" data-size="16"></span></div></div>
-                <div class="mock-item"><div class="mock-thumb"></div><div class="mock-lines"><i></i><i></i></div><div class="mock-add"><span data-icon="plus" data-size="16"></span></div></div>
-                <div class="mock-item"><div class="mock-thumb"></div><div class="mock-lines"><i></i><i></i></div><div class="mock-add"><span data-icon="plus" data-size="16"></span></div></div>
-                <div class="mock-total"><span>Voir ma commande</span><span>3 articles</span></div>
-              </div>
-            </div>
-            <div class="float-chip float-chip--a"><span class="float-chip__dot"></span><div>Nouvelle commande<small>Table 5, à l'instant</small></div></div>
-            <div class="float-chip float-chip--b"><span class="float-chip__dot"></span><div>Commande livrée<small>Table 2, payée</small></div></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="fonctionnalites">
-        <div class="container">
-          <div class="section__head" data-reveal>
-            <span class="eyebrow">Fonctionnalités</span>
-            <h2 class="section__title">Tout ce qu'il faut pour servir plus vite</h2>
-            <p class="section__lead">Une seule application pour vos clients, votre cuisine, vos serveurs et votre caisse.</p>
-          </div>
-          <div class="grid grid--3">
-            <article class="card card--hover feature" data-reveal>
-              <div class="feature__icon"><span data-icon="qr" data-size="24"></span></div>
-              <h3>Un QR code par table</h3>
-              <p>Chaque table a son QR code et son jeton secret. Impossible de commander pour une autre table.</p>
-            </article>
-            <article class="card card--hover feature" data-reveal data-reveal-delay="80">
-              <div class="feature__icon"><span data-icon="bell" data-size="24"></span></div>
-              <h3>Commandes en temps réel</h3>
-              <p>La cuisine et les serveurs voient chaque commande arriver, avec une alerte sonore.</p>
-            </article>
-            <article class="card card--hover feature" data-reveal data-reveal-delay="160">
-              <div class="feature__icon"><span data-icon="image" data-size="24"></span></div>
-              <h3>Un menu avec photos</h3>
-              <p>Catégories, plats, prix et photos modifiables à tout moment, avec la disponibilité en un geste.</p>
-            </article>
-            <article class="card card--hover feature" data-reveal>
-              <div class="feature__icon"><span data-icon="wallet" data-size="24"></span></div>
-              <h3>La caisse du jour</h3>
-              <p>Total des commandes, montant encaissé et reste à payer, visibles en un coup d'œil.</p>
-            </article>
-            <article class="card card--hover feature" data-reveal data-reveal-delay="80">
-              <div class="feature__icon"><span data-icon="users" data-size="24"></span></div>
-              <h3>Équipe et rôles</h3>
-              <p>Invitez serveurs et cuisiniers avec un code. Chacun voit seulement ce qui le concerne.</p>
-            </article>
-            <article class="card card--hover feature" data-reveal data-reveal-delay="160">
-              <div class="feature__icon"><span data-icon="phone" data-size="24"></span></div>
-              <h3>Installable sur tous vos écrans</h3>
-              <p>iPhone, Android, tablette ou ordinateur : une application installable, sans passer par un store.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section section--alt" id="fonctionnement">
-        <div class="container">
-          <div class="section__head" data-reveal>
-            <span class="eyebrow">Fonctionnement</span>
-            <h2 class="section__title">Lancé en trois étapes</h2>
-            <p class="section__lead">De l'inscription à la première commande, sans matériel supplémentaire.</p>
-          </div>
-          <div class="steps">
-            <article class="card step" data-reveal>
-              <h3>Inscrivez votre restaurant</h3>
-              <p>Créez votre compte gérant. Notre équipe valide votre restaurant avant sa mise en ligne.</p>
-            </article>
-            <article class="card step" data-reveal data-reveal-delay="100">
-              <h3>Préparez menu et tables</h3>
-              <p>Ajoutez vos plats et vos photos, puis téléchargez et imprimez les QR codes de vos tables.</p>
-            </article>
-            <article class="card step" data-reveal data-reveal-delay="200">
-              <h3>Vos clients commandent</h3>
-              <p>Ils scannent, choisissent et envoient. Vous suivez chaque commande en direct.</p>
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section class="section" id="tarif">
-        <div class="container">
-          <div class="section__head" data-reveal>
-            <span class="eyebrow">Tarif</span>
-            <h2 class="section__title">Un abonnement simple</h2>
-            <p class="section__lead">Un prix mensuel, sans frais cachés.</p>
-          </div>
-          <article class="card pricing" data-reveal>
-            <h3>Tablo Restaurant</h3>
-            <div class="pricing__price">10 $<small> / mois</small></div>
-            <p class="text-sm text-muted">Tarif standard, payable en ligne par Mobile Money ou carte.</p>
-            <ul class="checklist">
-              <li><span data-icon="check" data-size="20"></span>Menu, photos et QR codes pour toutes vos tables</li>
-              <li><span data-icon="check" data-size="20"></span>Commandes en temps réel et caisse du jour</li>
-              <li><span data-icon="check" data-size="20"></span>Comptes pour vos serveurs et vos cuisiniers</li>
-              <li><span data-icon="check" data-size="20"></span>Essai de 7 jours après validation de votre restaurant</li>
-            </ul>
-            <a class="btn btn--primary btn--lg btn--block" href="/app.html#inscription">Créer mon restaurant</a>
           </article>
         </div>
-      </section>
 
-      <section class="section section--alt" id="installer" hidden>
-        <div class="container container--narrow">
-          <div class="hint-card" id="install-card">
-            <div class="hint-card__icon"><span data-icon="phone" data-size="22"></span></div>
-            <div class="grow">
-              <strong id="install-title">Installer Tablo</strong>
-              <p class="text-sm text-muted" id="install-text">Ajoutez Tablo à votre écran d'accueil pour y accéder en un geste.</p>
-              <button class="btn btn--primary btn--sm mt-1" id="install-button" type="button" hidden>Installer l'application</button>
-            </div>
-          </div>
+        <div id="book-controls" class="fb-controls" hidden>
+          <button type="button" id="btn-prev" class="fb-nav-btn">
+            <span aria-hidden="true">‹</span>
+            <span>Précédent</span>
+          </button>
+          <div id="book-dots" class="fb-dots" aria-label="Pages du menu"></div>
+          <button type="button" id="btn-next" class="fb-nav-btn fb-nav-btn--primary">
+            <span>Suivant</span>
+            <span aria-hidden="true">›</span>
+          </button>
         </div>
       </section>
 
-      <section class="section">
-        <div class="container">
-          <div class="cta-band" data-reveal>
-            <h2>Prêt à simplifier le service ?</h2>
-            <p>Inscrivez votre restaurant aujourd'hui et préparez vos QR codes dès sa validation.</p>
-            <a class="btn btn--light btn--lg" href="/app.html#inscription">Créer mon restaurant</a>
-          </div>
+      <section id="track-banner" class="fb-track-card" hidden>
+        <div class="fb-track-card__head">
+          <span class="fb-track-card__title">Votre commande en cours</span>
+          <span id="track-status-pill" class="fb-status-pill">Reçue</span>
+        </div>
+        <div class="fb-track-steps" aria-hidden="true">
+          <span class="fb-step" data-step="new">Reçue</span>
+          <span class="fb-step" data-step="preparing">En cours</span>
+          <span class="fb-step" data-step="ready">Prête</span>
+          <span class="fb-step" data-step="delivered">Servie</span>
+        </div>
+        <div class="fb-track-card__foot">
+          <span id="track-meta" class="fb-track-card__meta"></span>
+          <span id="track-paid" class="fb-paid-pill" hidden>Payée</span>
         </div>
       </section>
     </main>
 
-    <footer class="site-footer">
-      <div class="container site-footer__inner">
-        <a class="brand" href="/" aria-label="Tablo, accueil">
-          <img class="logo-img" src="/icons/icon-96.png" alt="" width="32" height="32">
-          <span>Tablo</span>
-        </a>
-        <div class="cluster">
-          <a href="/app.html">Connexion</a>
-          <a href="/app.html#inscription">Inscription</a>
-          <a href="/app.html#invitation">Code d'invitation</a>
-        </div>
-        <span>© 2026 Tablo</span>
-      </div>
-    </footer>
-  </div>
-
-  <div id="view-menu" hidden>
-    <div class="splash" id="splash" role="status" aria-live="polite">
-      <div>
-        <div class="splash__logo"><img id="splash-logo" src="/icons/icon-192.png" alt="" width="104" height="104"></div>
-        <div class="splash__name" id="splash-name">Tablo</div>
-        <p class="splash__tag" id="splash-tag">Bienvenue</p>
-        <div class="splash__bar" aria-hidden="true"></div>
-      </div>
-    </div>
-
-    <header class="menu-top">
-      <div class="container menu-top__inner">
-        <img class="menu-top__logo" id="menu-logo" src="/icons/icon-192.png" alt="" width="64" height="64">
-        <div class="grow">
-          <h1 class="menu-top__name" id="menu-name">Menu</h1>
-          <span class="menu-top__table" id="menu-table" hidden></span>
-        </div>
-        <button class="btn btn--light btn--sm" id="track-open" type="button" hidden>
-          <span data-icon="clock" data-size="16"></span>Ma commande
-        </button>
-      </div>
-    </header>
-
-    <main class="menu-body">
-      <div class="container">
-        <nav class="chips" id="chips" aria-label="Catégories du menu"></nav>
-        <div class="stack mt-2">
-          <div class="banner banner--blocked" id="closed-banner" role="alert" hidden>
-            <span data-icon="alert" data-size="20"></span>
-            <div><strong>Commande momentanément indisponible</strong>Ce restaurant ne peut pas recevoir de commandes pour le moment. Vous pouvez consulter le menu.</div>
-          </div>
-          <div class="banner banner--pending" id="table-banner" hidden>
-            <span data-icon="qr" data-size="20"></span>
-            <div><strong>Menu en consultation</strong>Scannez le QR code de votre table pour pouvoir commander.</div>
-          </div>
-        </div>
-        <div id="menu-sections"></div>
-        <div class="empty" id="menu-empty" hidden>
-          <div class="empty__icon"><span data-icon="utensils" data-size="28"></span></div>
-          <h3>Le menu est en préparation</h3>
-          <p>Ce restaurant n'a pas encore publié ses plats. Revenez dans un instant.</p>
-        </div>
-        <div class="empty" id="menu-error" hidden>
-          <div class="empty__icon"><span data-icon="alert" data-size="28"></span></div>
-          <h3 id="menu-error-title">Restaurant introuvable</h3>
-          <p id="menu-error-text">Ce lien n'est plus valide. Scannez à nouveau le QR code de votre table.</p>
-          <div class="cluster">
-            <button class="btn btn--primary" id="menu-retry" type="button" hidden>Réessayer</button>
-            <a class="btn btn--secondary" href="/">Retour à l'accueil</a>
-          </div>
-        </div>
-      </div>
-      <footer class="site-footer">
-        <div class="container center text-sm">Propulsé par <a href="/">Tablo</a></div>
-      </footer>
-    </main>
-
-    <div class="cart-bar" id="cart-bar">
-      <button class="cart-bar__btn" id="cart-open" type="button" aria-haspopup="dialog" aria-controls="cart-sheet">
-        <span class="row"><span class="cart-bar__count" id="cart-count">0</span><span>Voir ma commande</span></span>
-        <strong id="cart-total"></strong>
+    <div id="cart-bar" class="fb-cart-bar" hidden>
+      <button type="button" id="btn-open-cart" class="fb-cart-btn">
+        <span class="fb-cart-btn__count" id="cart-count">0</span>
+        <span class="fb-cart-btn__label">Voir le panier</span>
+        <span class="fb-cart-btn__total" id="cart-total">0,00</span>
       </button>
     </div>
 
-    <div class="drawer-overlay" id="cart-overlay" hidden></div>
-    <form class="drawer" id="cart-sheet" data-side="bottom" aria-label="Ma commande" novalidate hidden>
-      <div class="drawer__header">
-        <h2 class="card__title">Ma commande</h2>
-        <button class="btn btn--ghost btn--icon" id="cart-close" type="button" aria-label="Fermer"><span data-icon="x" data-size="22"></span></button>
-      </div>
-      <div class="drawer__body">
-        <div id="cart-lines"></div>
-        <div class="field mt-2">
-          <label class="label" for="cart-note">Précision pour la cuisine (facultatif)</label>
-          <textarea class="textarea" id="cart-note" name="note" maxlength="300" rows="2" placeholder="Sans piment, bien cuit..."></textarea>
+    <dialog id="dlg-cart" class="fb-dialog" aria-labelledby="cart-title">
+      <div class="fb-dialog__head">
+        <div>
+          <h2 id="cart-title" class="fb-dialog__title">Votre panier</h2>
+          <p id="cart-table-label" class="fb-dialog__sub"></p>
         </div>
-        <div class="form-error mt-2" data-form-error role="alert" hidden></div>
+        <button type="button" id="btn-close-cart" class="fb-icon-btn" aria-label="Fermer">✕</button>
       </div>
-      <div class="drawer__footer">
-        <div class="cart-total"><span>Total</span><strong id="cart-sheet-total"></strong></div>
-        <button class="btn btn--primary btn--lg btn--block" id="cart-submit" type="submit">Envoyer la commande</button>
-        <button class="btn btn--ghost btn--block" id="cart-clear" type="button">Vider le panier</button>
+      <div id="cart-items" class="fb-cart-items"></div>
+      <div class="fb-cart-note-wrap">
+        <label for="order-note" class="fb-label">Note pour la cuisine (optionnel)</label>
+        <textarea id="order-note" class="fb-textarea" rows="2" maxlength="300" placeholder="Ex. sans piment, bien cuit, glaçons à part…"></textarea>
       </div>
-    </form>
+      <div class="fb-dialog__foot">
+        <div class="fb-total-row">
+          <span>Total à payer</span>
+          <strong id="dlg-cart-total">0,00</strong>
+        </div>
+        <p id="cart-error" class="fb-form-error" hidden></p>
+        <button type="button" id="btn-submit-order" class="fb-btn fb-btn--primary fb-btn--block">Envoyer la commande</button>
+        <button type="button" id="btn-clear-cart" class="fb-link-btn">Vider le panier</button>
+      </div>
+    </dialog>
 
-    <div class="drawer-overlay" id="track-overlay" hidden></div>
-    <section class="drawer" id="track-sheet" data-side="bottom" aria-label="Suivi de ma commande" hidden>
-      <div class="drawer__header">
-        <h2 class="card__title">Suivi de ma commande</h2>
-        <button class="btn btn--ghost btn--icon" id="track-close" type="button" aria-label="Fermer"><span data-icon="x" data-size="22"></span></button>
-      </div>
-      <div class="drawer__body">
-        <div class="center" id="track-hero">
-          <div class="success-mark"><span data-icon="check" data-size="34"></span></div>
-          <h3 id="track-title">Commande envoyée</h3>
-          <p class="text-muted" id="track-subtitle">La cuisine a bien reçu votre commande.</p>
-        </div>
-        <div class="timeline" id="timeline" data-step="1">
-          <div class="timeline__progress"></div>
-          <div class="timeline__step is-current" data-step="1"><span class="timeline__dot"><span data-icon="check" data-size="16"></span></span>Envoyée</div>
-          <div class="timeline__step" data-step="2"><span class="timeline__dot"><span data-icon="check" data-size="16"></span></span>En préparation</div>
-          <div class="timeline__step" data-step="3"><span class="timeline__dot"><span data-icon="check" data-size="16"></span></span>Livrée</div>
-        </div>
-        <div class="list mt-2" id="track-lines"></div>
-        <div class="cart-total"><span>Total</span><strong id="track-total"></strong></div>
-        <div class="row row--between text-sm text-muted"><span id="track-table"></span><span id="track-paid"></span></div>
-      </div>
-      <div class="drawer__footer">
-        <button class="btn btn--primary btn--block" id="track-new" type="button">Commander autre chose</button>
-      </div>
-    </section>
+    <div id="toast" class="fb-toast" role="status" aria-live="polite" hidden></div>
   </div>
+
+  <script type="module" src="/client.js"></script>
 </body>
 </html>

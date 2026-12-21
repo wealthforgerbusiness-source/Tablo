@@ -7,7 +7,6 @@ import {
   api,
   ApiError,
   errorMessage,
-  createDrawer,
   confirmDialog,
   toast,
   setBusy,
@@ -53,7 +52,9 @@ const ACTION_LABELS = {
   membre_desactive: 'Membre désactivé',
   membre_reactive: 'Membre réactivé',
   membre_supprime: 'Membre supprimé',
-  table_jeton_regenere: 'Jeton de table régénéré'
+  table_jeton_regenere: 'Jeton de table régénéré',
+  restaurant_supprime: 'Restaurant supprimé',
+  utilisateur_supprime: 'Utilisateur supprimé'
 };
 const STATUS_LABELS = { pending: 'En attente', approved: 'Accepté', rejected: 'Refusé' };
 
@@ -62,7 +63,6 @@ const state = {
   restaurants: [],
   challenge: null,
   email: null,
-  drawer: null,
   clock: null,
   target: null
 };
@@ -268,9 +268,7 @@ function setupAuth() {
 
 function buildNav() {
   const sidebar = $('#admin-nav');
-  const drawer = $('#drawer-nav');
   clear(sidebar);
-  clear(drawer);
   for (const item of NAV) {
     sidebar.append(
       el(
@@ -280,9 +278,6 @@ function buildNav() {
         el('span', { text: item.label }),
         item.id === 'alerts' ? el('span', { class: 'badge badge--new badge--plain', id: 'nav-alerts-badge', hidden: true, text: '0' }) : null
       )
-    );
-    drawer.append(
-      el('button', { type: 'button', class: 'drawer__link', dataset: { view: item.id }, on: { click: () => showView(item.id) } }, icon(item.icon, 20), el('span', { text: item.label }))
     );
   }
 }
@@ -301,7 +296,8 @@ function showView(id) {
   });
   $$('[data-view]').forEach((node) => node.classList.toggle('is-active', node.dataset.view === id));
   $('#topbar-title').textContent = NAV.find((item) => item.id === id).label;
-  if (state.drawer) state.drawer.close();
+  const main = $('.app__main');
+  if (main) main.scrollTo({ top: 0 });
   window.scrollTo({ top: 0 });
   if (id === 'restaurants') loadRestaurants();
   if (id === 'alerts') loadAlerts();
@@ -337,14 +333,16 @@ function restaurantRow(restaurant) {
   if (restaurant.status === 'pending' || restaurant.status === 'rejected') actions.push(button('Accepter', 'btn--primary', async () => openApprove(restaurant)));
   if (restaurant.status === 'pending') actions.push(button('Refuser', 'btn--secondary', () => rejectRestaurant(restaurant)));
   if (restaurant.status === 'approved') {
+    actions.push(button('Abonnement', 'btn--secondary', async () => openSub(restaurant)));
+    actions.push(button('Marquer payé', 'btn--primary', async () => openPaid(restaurant)));
     actions.push(
       restaurant.blockedManually
         ? button('Réactiver', 'btn--primary', () => setBlocked(restaurant, false))
         : button('Bloquer', 'btn--secondary', () => setBlocked(restaurant, true))
     );
-    actions.push(button('Abonnement', 'btn--secondary', async () => openSub(restaurant)));
-    actions.push(button('Marquer payé', 'btn--primary', async () => openPaid(restaurant)));
   }
+  actions.push(button('Utilisateurs', 'btn--secondary', async () => openMembers(restaurant)));
+  actions.push(button('Supprimer', 'btn--danger', () => deleteRestaurant(restaurant)));
   const subscription =
     restaurant.status === 'approved'
       ? el(
@@ -446,6 +444,80 @@ async function setBlocked(restaurant, blocked) {
   }
 }
 
+async function deleteRestaurant(restaurant) {
+  const accepted = await confirmDialog({
+    title: `Supprimer ${restaurant.name} ?`,
+    message: 'Le restaurant, son menu, ses commandes, ses tables et tous ses comptes utilisateurs (gérant et équipe) seront supprimés définitivement. Cette action est irréversible.',
+    confirmLabel: 'Supprimer définitivement',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    const result = await adminApi(`/api/admin/restaurants/${restaurant.id}`, { method: 'DELETE' });
+    toast(`Restaurant supprimé (${result.usersDeleted} compte${result.usersDeleted > 1 ? 's' : ''} supprimé${result.usersDeleted > 1 ? 's' : ''}).`, { type: 'success' });
+    state.restaurants = state.restaurants.filter((entry) => entry.id !== restaurant.id);
+    await loadRestaurants();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+const MEMBER_ROLES = { owner: 'Gérant', waiter: 'Serveur', kitchen: 'Cuisine' };
+
+async function openMembers(restaurant) {
+  state.target = restaurant;
+  $('#dlg-members-text').textContent = restaurant.name;
+  await refreshMembers();
+  openDialog($('#dlg-members'));
+}
+
+async function refreshMembers() {
+  const restaurant = state.target;
+  const list = $('#members-list');
+  try {
+    const result = await adminApi(`/api/admin/restaurants/${restaurant.id}/members`);
+    clear(list);
+    $('#members-empty').hidden = result.members.length > 0;
+    for (const member of result.members) {
+      list.append(
+        el(
+          'div',
+          { class: 'members-list__row' },
+          el('span', { class: 'avatar', text: (member.displayName || '?').charAt(0).toUpperCase() }),
+          el(
+            'div',
+            { class: 'grow' },
+            el('span', { class: 'text-strong truncate', text: member.displayName }),
+            el('span', { class: 'text-xs text-muted truncate', text: `${MEMBER_ROLES[member.role] || member.role} · ${member.email}` })
+          ),
+          member.role === 'owner'
+            ? el('span', { class: 'badge badge--plain', text: 'Gérant' })
+            : button('Supprimer', 'btn--danger', () => deleteMember(restaurant, member))
+        )
+      );
+    }
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function deleteMember(restaurant, member) {
+  const accepted = await confirmDialog({
+    title: `Supprimer ${member.displayName} ?`,
+    message: `Le compte ${member.email} sera supprimé définitivement.`,
+    confirmLabel: 'Supprimer',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    await adminApi(`/api/admin/restaurants/${restaurant.id}/members/${member.userId}`, { method: 'DELETE' });
+    toast('Utilisateur supprimé.', { type: 'success' });
+    await refreshMembers();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
 function toLocalInput(iso) {
   if (!iso) return '';
   const date = new Date(iso);
@@ -459,6 +531,7 @@ function openSub(restaurant) {
   $('#sub-price').value = String(restaurant.priceUsd);
   $('#sub-until').value = toLocalInput(restaurant.paidUntil);
   $('#sub-grace').value = String(restaurant.graceDays);
+  $('#sub-trial').value = '';
   setFormError($('#form-sub'), '');
   openDialog($('#dlg-sub'));
 }
@@ -519,7 +592,14 @@ function setupDialogs() {
     if (!Number.isFinite(price) || price < 0 || price > 100000) return setFormError(form, 'Prix invalide.');
     if (!Number.isInteger(grace) || grace < 0 || grace > 30) return setFormError(form, 'Les jours de grâce vont de 0 à 30.');
     const body = { priceUsd: price, graceDays: grace };
-    if (until) body.paidUntil = new Date(until).toISOString();
+    const rawTrial = $('#sub-trial').value.trim();
+    if (rawTrial !== '') {
+      const trial = Number(rawTrial);
+      if (!Number.isInteger(trial) || trial < 0 || trial > 365) return setFormError(form, 'L\'essai gratuit va de 0 à 365 jours.');
+      body.paidUntil = new Date(Date.now() + trial * 86400000).toISOString();
+    } else if (until) {
+      body.paidUntil = new Date(until).toISOString();
+    }
     const submit = $('button[type="submit"]', form);
     setBusy(submit, true);
     try {
@@ -700,12 +780,7 @@ async function startAdmin() {
 }
 
 function setupChrome() {
-  const toggle = $('#admin-nav-toggle');
-  if (toggle) {
-    state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [toggle], side: 'bottom' });
-  }
-  $('#admin-drawer-close').addEventListener('click', () => { if (state.drawer) state.drawer.close(); });
-  for (const id of ['#logout-side', '#logout-drawer', '#logout-top']) {
+  for (const id of ['#logout-side', '#logout-top']) {
     const node = $(id);
     if (node) node.addEventListener('click', () => signOut());
   }

@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Administration - Tablo</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="theme-color" content="#D40A1C">
+  <meta name="color-scheme" content="light">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Tablo Admin">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
+  <link rel="apple-touch-icon" href="/icons/icon-180.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Tablo - Administration">
+  <meta property="og:url" content="%%APP_URL%%/admin.html">
+  <meta property="og:image" content="%%OG_IMAGE%%">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="modulepreload" href="/core.js">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <div class="page-loader" id="page-loader" role="status" aria-live="polite">
+    <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement" width="56" height="56">
+  </div>
+
+  <div class="auth" id="view-login" hidden>
+    <aside class="auth__aside">
+      <a class="brand" href="/" aria-label="Tablo, accueil">
+        <img class="logo-img" src="/icons/icon-96.png" alt="" width="40" height="40">
+        <span>Tablo</span>
+      </a>
+      <div>
+        <h1 class="auth__headline">Espace d'administration</h1>
+        <ul class="auth__points">
+          <li><span class="dot"><span data-icon="check" data-size="18"></span></span>Validation des restaurants</li>
+          <li><span class="dot"><span data-icon="wallet" data-size="18"></span></span>Abonnements et paiements</li>
+          <li><span class="dot"><span data-icon="shield" data-size="18"></span></span>Double authentification obligatoire</li>
+        </ul>
+      </div>
+      <span class="text-sm">Accès réservé aux administrateurs</span>
+    </aside>
+    <main class="auth__main">
+      <div class="auth__card">
+        <a class="auth__mobile-brand brand" href="/" aria-label="Tablo, accueil">
+          <img class="logo-img" src="/icons/icon-96.png" alt="" width="44" height="44">
+          <span>Tablo</span>
+        </a>
+
+        <section data-panel="login">
+          <h2 class="auth__title">Connexion administrateur</h2>
+          <p class="auth__sub">Votre mot de passe, puis un code à 6 chiffres.</p>
+          <form id="login-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="login-email">Adresse e-mail</label>
+              <input class="input" id="login-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </div>
+            <div class="field">
+              <label class="label" for="login-password">Mot de passe</label>
+              <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Continuer</button>
+          </form>
+          <div class="auth__switch">Première connexion ? <button type="button" data-go="register">Créer mon compte administrateur</button></div>
+        </section>
+
+        <section data-panel="register" hidden>
+          <h2 class="auth__title">Compte administrateur</h2>
+          <p class="auth__sub">Réservé aux adresses autorisées sur le serveur.</p>
+          <form id="register-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="reg-email">Adresse e-mail</label>
+              <input class="input" id="reg-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </div>
+            <div class="field">
+              <label class="label" for="reg-password">Mot de passe</label>
+              <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" maxlength="72" required>
+              <div class="field__hint">10 caractères minimum, avec des lettres et des chiffres.</div>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Créer le compte</button>
+          </form>
+          <div class="auth__switch"><button type="button" data-go="login">Retour à la connexion</button></div>
+        </section>
+
+        <section data-panel="totp" hidden>
+          <h2 class="auth__title">Code de vérification</h2>
+          <p class="auth__sub">Saisissez le code à 6 chiffres de votre application d'authentification.</p>
+          <form id="totp-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="totp-code">Code à 6 chiffres</label>
+              <input class="input" id="totp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Se connecter</button>
+          </form>
+          <div class="auth__switch"><button type="button" data-go="login">Retour</button></div>
+        </section>
+
+        <section data-panel="enroll" hidden>
+          <h2 class="auth__title">Activer la double authentification</h2>
+          <p class="auth__sub">Scannez ce code avec Google Authenticator, Microsoft Authenticator ou Authy, puis saisissez le code affiché.</p>
+          <form id="enroll-form" class="stack" novalidate>
+            <img class="qr-card" id="enroll-qr" alt="QR code de double authentification" width="220" height="220" hidden>
+            <div class="field">
+              <label class="label" for="enroll-secret">Clé de configuration manuelle</label>
+              <div class="input-group">
+                <input class="input" id="enroll-secret" type="text" readonly>
+                <button class="input-group__action" id="enroll-copy" type="button" aria-label="Copier la clé"><span data-icon="copy" data-size="20"></span></button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="enroll-code">Code à 6 chiffres</label>
+              <input class="input" id="enroll-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Activer et se connecter</button>
+          </form>
+          <div class="auth__switch"><button type="button" data-go="login">Retour</button></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div class="app" id="view-admin" hidden>
+    <aside class="sidebar" aria-label="Navigation administrateur">
+      <a class="brand" href="/admin.html" aria-label="Tablo, administration">
+        <img class="logo-img" src="/icons/icon-96.png" alt="" width="38" height="38">
+        <span>Admin</span>
+      </a>
+      <nav class="sidebar__nav" id="admin-nav" aria-label="Sections"></nav>
+      <div class="sidebar__foot">
+        <div class="user-chip">
+          <span class="avatar" id="admin-avatar">A</span>
+          <div class="grow">
+            <div class="text-strong truncate" id="admin-email"></div>
+            <div class="text-xs text-muted">Super-administrateur</div>
+          </div>
+          <button class="btn btn--ghost btn--icon btn--sm" id="logout-side" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="18"></span></button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="grow">
+      <header class="topbar">
+        <button class="nav-toggle" id="admin-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="admin-drawer">
+          <span class="nav-toggle__bar"></span>
+          <span class="nav-toggle__bar"></span>
+          <span class="nav-toggle__bar"></span>
+        </button>
+        <h1 class="topbar__title grow truncate" id="topbar-title">Restaurants</h1>
+        <span class="live" id="session-indicator">Session active</span>
+      </header>
+
+      <main class="app__main">
+        <section data-panel-view="restaurants" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Restaurants</h1>
+              <p class="text-muted text-sm" id="restaurants-count"></p>
+            </div>
+          </div>
+          <div class="toolbar">
+            <label class="sr-only" for="filter-search">Rechercher un restaurant</label>
+            <input class="input" id="filter-search" type="search" placeholder="Rechercher par nom" maxlength="60" autocomplete="off">
+            <label class="sr-only" for="filter-status">Statut</label>
+            <select class="select" id="filter-status">
+              <option value="">Tous les statuts</option>
+              <option value="pending">En attente</option>
+              <option value="approved">Acceptés</option>
+              <option value="rejected">Refusés</option>
+            </select>
+            <label class="sr-only" for="filter-state">Abonnement</label>
+            <select class="select" id="filter-state">
+              <option value="">Tous les abonnements</option>
+              <option value="active">Actifs</option>
+              <option value="grace">En période de grâce</option>
+              <option value="blocked">Bloqués</option>
+            </select>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Restaurant</th><th>Gérant</th><th>Statut</th><th>Abonnement</th><th>Prix</th><th>Actions</th></tr></thead>
+              <tbody id="restaurants-body"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="restaurants-empty" hidden>
+            <div class="empty__icon"><span data-icon="utensils" data-size="28"></span></div>
+            <h3>Aucun restaurant</h3>
+            <p>Aucun restaurant ne correspond à ces filtres.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="alerts" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Alertes</h1>
+              <p class="text-muted text-sm">Abonnements à surveiller.</p>
+            </div>
+            <button class="btn btn--secondary" id="alerts-refresh" type="button"><span data-icon="refresh" data-size="18"></span>Actualiser</button>
+          </div>
+          <div class="stats-grid">
+            <div class="stat"><div class="stat__label">En attente de validation</div><div class="stat__value" id="alert-pending">0</div></div>
+            <div class="stat"><div class="stat__label">Expirent dans 3 jours</div><div class="stat__value" id="alert-expiring">0</div></div>
+            <div class="stat"><div class="stat__label">En période de grâce</div><div class="stat__value" id="alert-grace">0</div></div>
+            <div class="stat"><div class="stat__label">Bloqués</div><div class="stat__value" id="alert-blocked">0</div></div>
+          </div>
+          <div class="grid grid--2 mt-2">
+            <div class="card"><div class="card__header"><h2 class="card__title">Expirent bientôt</h2></div><div class="card__body" id="list-expiring"></div></div>
+            <div class="card"><div class="card__header"><h2 class="card__title">Période de grâce</h2></div><div class="card__body" id="list-grace"></div></div>
+            <div class="card"><div class="card__header"><h2 class="card__title">Bloqués</h2></div><div class="card__body" id="list-blocked"></div></div>
+          </div>
+        </section>
+
+        <section data-panel-view="payments" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Paiements</h1>
+              <p class="text-muted text-sm">Historique des abonnements encaissés.</p>
+            </div>
+            <button class="btn btn--primary" id="payments-reconcile" type="button"><span data-icon="refresh" data-size="18"></span>Rapprocher les paiements SasPay</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Date</th><th>Restaurant</th><th>Source</th><th>Montant</th><th>Statut</th></tr></thead>
+              <tbody id="payments-body"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="payments-empty" hidden>
+            <div class="empty__icon"><span data-icon="wallet" data-size="28"></span></div>
+            <h3>Aucun paiement</h3>
+            <p>Les paiements apparaîtront ici.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="audit" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Journal d'audit</h1>
+              <p class="text-muted text-sm">Actions administrateur et événements sensibles.</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Date</th><th>Auteur</th><th>Action</th><th>Détails</th></tr></thead>
+              <tbody id="audit-body"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="drawer-overlay" id="admin-overlay" hidden></div>
+  <aside class="drawer" id="admin-drawer" data-side="right" aria-label="Menu de navigation" hidden>
+    <div class="drawer__header">
+      <span class="brand"><img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36"><span>Admin</span></span>
+      <button class="btn btn--ghost btn--icon" id="admin-drawer-close" type="button" aria-label="Fermer le menu"><span data-icon="x" data-size="22"></span></button>
+    </div>
+    <div class="drawer__body"><nav class="drawer__nav" id="drawer-nav" aria-label="Sections"></nav></div>
+    <div class="drawer__footer"><button class="btn btn--ghost btn--block" id="logout-drawer" type="button"><span data-icon="logout" data-size="18"></span>Se déconnecter</button></div>
+  </aside>
+
+  <dialog class="dialog" id="dlg-approve" aria-labelledby="dlg-approve-title">
+    <form class="dialog__body" id="form-approve" novalidate>
+      <h2 class="dialog__title" id="dlg-approve-title">Accepter ce restaurant</h2>
+      <p class="dialog__text" id="dlg-approve-text"></p>
+      <div class="field mt-2">
+        <label class="label" for="approve-trial">Jours d'essai offerts</label>
+        <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" value="7" inputmode="numeric" required>
+      </div>
+      <div class="form-error mt-2" data-form-error role="alert" hidden></div>
+      <div class="dialog__actions">
+        <button class="btn btn--ghost" type="button" data-close>Annuler</button>
+        <button class="btn btn--primary" type="submit">Accepter</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="dlg-sub" aria-labelledby="dlg-sub-title">
+    <form class="dialog__body" id="form-sub" novalidate>
+      <h2 class="dialog__title" id="dlg-sub-title">Abonnement</h2>
+      <p class="dialog__text" id="dlg-sub-text"></p>
+      <div class="field mt-2">
+        <label class="label" for="sub-price">Prix mensuel (USD)</label>
+        <input class="input" id="sub-price" name="price" type="text" inputmode="decimal" maxlength="9" required>
+      </div>
+      <div class="field">
+        <label class="label" for="sub-until">Fin d'abonnement</label>
+        <input class="input" id="sub-until" name="until" type="datetime-local">
+      </div>
+      <div class="field">
+        <label class="label" for="sub-grace">Jours de grâce</label>
+        <input class="input" id="sub-grace" name="grace" type="number" min="0" max="30" inputmode="numeric" required>
+      </div>
+      <div class="form-error mt-2" data-form-error role="alert" hidden></div>
+      <div class="dialog__actions">
+        <button class="btn btn--ghost" type="button" data-close>Annuler</button>
+        <button class="btn btn--primary" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="dlg-paid" aria-labelledby="dlg-paid-title">
+    <form class="dialog__body" id="form-paid" novalidate>
+      <h2 class="dialog__title" id="dlg-paid-title">Marquer comme payé</h2>
+      <p class="dialog__text" id="dlg-paid-text"></p>
+      <div class="field mt-2">
+        <label class="label" for="paid-days">Durée ajoutée (jours)</label>
+        <input class="input" id="paid-days" name="days" type="number" min="1" max="366" value="30" inputmode="numeric" required>
+      </div>
+      <div class="form-grid form-grid--2">
+        <div class="field">
+          <label class="label" for="paid-amount">Montant reçu (facultatif)</label>
+          <input class="input" id="paid-amount" name="amount" type="text" inputmode="decimal" maxlength="9" placeholder="Prix mensuel par défaut">
+        </div>
+        <div class="field">
+          <label class="label" for="paid-currency">Devise</label>
+          <select class="select" id="paid-currency" name="currency">
+            <option value="USD">USD</option>
+            <option value="CDF">CDF</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-error mt-2" data-form-error role="alert" hidden></div>
+      <div class="dialog__actions">
+        <button class="btn btn--ghost" type="button" data-close>Annuler</button>
+        <button class="btn btn--primary" type="submit">Prolonger</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

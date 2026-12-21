@@ -1,4 +1,4 @@
-*<!doctype html>
+<!doctype html>
 <html lang="fr">
 <head>
   <meta charset="utf-8">
@@ -14,7 +14,7 @@
   <meta name="apple-mobile-web-app-title" content="Tablo">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="/manifest.json">
-  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
   <link rel="apple-touch-icon" href="/icons/icon-180.png">
@@ -66,6 +66,16 @@
         <section id="panel-login" data-panel="login">
           <h2 class="auth__title">Connexion</h2>
           <p class="auth__sub">Accédez à votre espace restaurant.</p>
+          <button class="btn btn--google btn--lg btn--block" id="google-login-btn" type="button">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span>Continuer avec Google</span>
+          </button>
+          <div class="auth-divider" aria-hidden="true"><span>ou</span></div>
           <form id="login-form" class="stack" novalidate>
             <div class="field">
               <label class="label" for="login-email">Adresse e-mail</label>
@@ -192,6 +202,9 @@
 
     <div class="grow">
       <header class="topbar">
+        <a class="topbar__brand brand" href="/app.html" aria-label="Tablo, espace restaurant">
+          <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
+        </a>
         <button class="nav-toggle" id="app-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-drawer">
           <span class="nav-toggle__bar"></span>
           <span class="nav-toggle__bar"></span>
@@ -460,10 +473,34 @@
         </section>
       </main>
     </div>
+
+    <nav class="mobile-tabs" id="mobile-tabs" aria-label="Navigation principale mobile">
+      <button class="mobile-tabs__item" type="button" data-view="orders" aria-label="Commandes">
+        <span class="mobile-tabs__icon" data-icon="list" data-size="21"></span>
+        <span class="mobile-tabs__label">Commandes</span>
+        <span class="mobile-tabs__badge" id="tab-badge-orders" hidden>0</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="tables" aria-label="Tables">
+        <span class="mobile-tabs__icon" data-icon="grid" data-size="21"></span>
+        <span class="mobile-tabs__label">Tables</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="cash" aria-label="Caisse">
+        <span class="mobile-tabs__icon" data-icon="wallet" data-size="21"></span>
+        <span class="mobile-tabs__label">Caisse</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="menu" aria-label="Menu">
+        <span class="mobile-tabs__icon" data-icon="utensils" data-size="21"></span>
+        <span class="mobile-tabs__label">Menu</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" id="mobile-tabs-more" aria-label="Plus d'options" aria-expanded="false" aria-controls="app-drawer">
+        <span class="mobile-tabs__icon" data-icon="grid" data-size="21"></span>
+        <span class="mobile-tabs__label">Plus</span>
+      </button>
+    </nav>
   </div>
 
   <div class="drawer-overlay" id="app-overlay" hidden></div>
-  <aside class="drawer" id="app-drawer" data-side="right" aria-label="Menu de navigation" hidden>
+  <aside class="drawer" id="app-drawer" data-side="bottom" aria-label="Menu complémentaire" hidden>
     <div class="drawer__header">
       <a class="brand" href="/app.html" aria-label="Tablo, espace restaurant">
         <img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36">

@@ -1649,5 +1649,179 @@ adminRouter.patch(
     await audit(req.admin, 'abonnement_modifie', id, update);
     res.json({ ok: true });
   })
+);adminRouter.post(
+  '/restaurants/:id/mark-paid',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const body = z
+      .object({
+        days: z.number().int().min(1).max(366).default(30),
+        amount: moneySchema.optional(),
+        currency: currencySchema.default('USD')
+      })
+      .strict()
+      .parse(req.body || {});
+    const { data: restaurant, error } = await db.from('restaurants').select('id,price_usd').eq('id', id).maybeSingle();
+    if (error) throw error;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+    let amount = body.amount ? centsToString(toCents(body.amount)) : null;
+    if (!amount) {
+      if (priceToCents(restaurant.price_usd) <= 0) throw new HttpError(400, 'Indiquez le montant reçu');
+      amount = centsToString(priceToCents(restaurant.price_usd));
+    }
+    const inserted = await db.from('payments').insert({
+      restaurant_id: id,
+      source: 'manual',
+      amount,
+      currency: body.currency,
+      status: 'SUCCESS',
+      applied: true,
+      period_days: body.days,
+      idempotency_key: crypto.randomUUID(),
+      created_by: req.admin.id,
+      verified_at: new Date().toISOString()
+    });
+    if (inserted.error) throw inserted.error;
+    const extension = await db.rpc('extend_subscription', { p_restaurant: id, p_days: body.days });
+    if (extension.error) throw extension.error;
+    await audit(req.admin, 'marque_paye', id, { days: body.days, amount, currency: body.currency });
+    res.json({ ok: true });
+  })
 );
-    
+
+adminRouter.get(
+  '/alerts',
+  wrap(async (req, res) => {
+    const { data, error } = await db
+      .from('restaurants')
+      .select('id,name,status,paid_until,grace_days,blocked_manually');
+    if (error) throw error;
+    const now = Date.now();
+    const soon = now + GRACE_ALERT_DAYS * DAY_MS;
+    let pendingCount = 0;
+    const expiring = [];
+    const grace = [];
+    const blocked = [];
+    for (const row of data || []) {
+      if (row.status === 'pending') {
+        pendingCount += 1;
+        continue;
+      }
+      if (row.status !== 'approved') continue;
+      const state = subscriptionState(row);
+      if (state === 'active' && row.paid_until) {
+        const end = Date.parse(row.paid_until);
+        if (end <= soon) expiring.push({ id: row.id, name: row.name, paidUntil: row.paid_until });
+      } else if (state === 'grace') {
+        grace.push({ id: row.id, name: row.name, paidUntil: row.paid_until, graceEndsAt: graceEndsAt(row) });
+      } else if (state === 'blocked') {
+        blocked.push({ id: row.id, name: row.name, paidUntil: row.paid_until, blockedManually: row.blocked_manually });
+      }
+    }
+    res.json({ pendingCount, expiring, grace, blocked });
+  })
+);
+
+adminRouter.get(
+  '/payments',
+  wrap(async (req, res) => {
+    const query = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query);
+    const { data, error } = await db
+      .from('payments')
+      .select('id,amount,currency,status,source,period_days,created_at,restaurants(name,slug)')
+      .order('created_at', { ascending: false })
+      .limit(query.limit);
+    if (error) throw error;
+    res.json({ payments: data || [] });
+  })
+);
+
+adminRouter.post(
+  '/payments/reconcile',
+  wrap(async (req, res) => {
+    const outcomes = await reconcilePending();
+    const applied = outcomes.filter((item) => item.result === 'applied').length;
+    await audit(req.admin, 'paiements_rapproches', null, { checked: outcomes.length, applied });
+    res.json({ checked: outcomes.length, applied });
+  })
+);
+
+adminRouter.get(
+  '/audit',
+  wrap(async (req, res) => {
+    const query = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query);
+    const { data, error } = await db
+      .from('audit_log')
+      .select('id,actor_email,action,restaurant_id,meta,created_at')
+      .order('created_at', { ascending: false })
+      .limit(query.limit);
+    if (error) throw error;
+    res.json({ entries: data || [] });
+  })
+);
+
+app.use('/api/admin', adminRouter);
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Route introuvable' });
+});
+
+app.get('/', pageHandler('index.html'));
+app.get('/index.html', pageHandler('index.html'));
+app.get('/app.html', pageHandler('app.html'));
+app.get('/admin.html', pageHandler('admin.html'));
+
+app.use(express.static(PUBLIC_DIR, { index: false, dotfiles: 'ignore', maxAge: '1h' }));
+
+app.use((req, res) => {
+  res.status(404).type('text/plain').send('Page introuvable');
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  if (err instanceof HttpError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  if (err instanceof z.ZodError) {
+    const fields = [...new Set(err.issues.map((issue) => issue.path.join('.')))].slice(0, 10);
+    res.status(400).json({ error: 'Données invalides', fields });
+    return;
+  }
+  if (err && err.type === 'entity.too.large') {
+    res.status(413).json({ error: 'Requête trop volumineuse' });
+    return;
+  }
+  if (err && (err.type === 'entity.parse.failed' || err instanceof SyntaxError)) {
+    res.status(400).json({ error: 'Requête invalide' });
+    return;
+  }
+  log('error', 'erreur_non_geree', { message: String((err && err.message) || err).slice(0, 200), code: err && err.code });
+  res.status(500).json({ error: 'Erreur interne. Réessayez plus tard.' });
+});
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, value] of pendingAdmin) if (value.exp < now) pendingAdmin.delete(key);
+  for (const [key, value] of usedCodes) if (value < now) usedCodes.delete(key);
+  for (const [key, value] of adminFailures) if (value.until < now && value.count < 5) adminFailures.delete(key);
+  for (const [key, value] of menuCache) if (now - value.at > 60000) menuCache.delete(key);
+}, 60000).unref();
+
+process.on('unhandledRejection', (reason) => {
+  log('error', 'promesse_rejetee', { message: String((reason && reason.message) || reason).slice(0, 200) });
+});
+
+const server = app.listen(PORT, '0.0.0.0', () => {
+  log('info', 'serveur_demarre', { port: PORT });
+});
+server.keepAliveTimeout = 65000;
+server.headersTimeout = 66000;
+
+process.on('SIGTERM', () => {
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 10000).unref();
+});

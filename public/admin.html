@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Administration - Tablo</title>
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <meta name="theme-color" content="#D40A1C">
+  <meta name="theme-color" content="#b80817">
   <meta name="color-scheme" content="light">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tablo Admin">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" href="/icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
@@ -20,16 +20,25 @@
   <meta property="og:url" content="%%APP_URL%%/admin.html">
   <meta property="og:image" content="%%OG_IMAGE%%">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/shell.css">
   <link rel="modulepreload" href="/core.js">
   <script type="module" src="/admin.js"></script>
 </head>
-<body>
+<body class="shell shell--admin">
   <div class="page-loader" id="page-loader" role="status" aria-live="polite">
-    <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement" width="56" height="56">
+    <div class="loader-mark">
+      <span class="loader-mark__ring"></span>
+      <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement" width="64" height="64">
+    </div>
   </div>
 
   <div class="auth" id="view-login" hidden>
     <aside class="auth__aside">
+      <div class="auth-scene" aria-hidden="true">
+        <span class="auth-scene__shape auth-scene__shape--1"></span>
+        <span class="auth-scene__shape auth-scene__shape--2"></span>
+        <span class="auth-scene__shape auth-scene__shape--3"></span>
+      </div>
       <a class="brand" href="/" aria-label="Tablo, accueil">
         <img class="logo-img" src="/icons/icon-96.png" alt="" width="40" height="40">
         <span>Tablo</span>
@@ -157,11 +166,6 @@
         <a class="topbar__brand brand" href="/admin.html" aria-label="Tablo, administration">
           <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
         </a>
-        <button class="nav-toggle" id="admin-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="admin-drawer">
-          <span class="nav-toggle__bar"></span>
-          <span class="nav-toggle__bar"></span>
-          <span class="nav-toggle__bar"></span>
-        </button>
         <h1 class="topbar__title grow truncate" id="topbar-title">Restaurants</h1>
         <span class="live" id="session-indicator">Session active</span>
         <button class="btn btn--ghost btn--icon topbar__mobile-logout" id="logout-top" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="19"></span></button>
@@ -285,16 +289,6 @@
     </nav>
   </div>
 
-  <div class="drawer-overlay" id="admin-overlay" hidden></div>
-  <aside class="drawer" id="admin-drawer" data-side="bottom" aria-label="Menu de navigation" hidden>
-    <div class="drawer__header">
-      <span class="brand"><img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36"><span>Admin</span></span>
-      <button class="btn btn--ghost btn--icon" id="admin-drawer-close" type="button" aria-label="Fermer le menu"><span data-icon="x" data-size="22"></span></button>
-    </div>
-    <div class="drawer__body"><nav class="drawer__nav" id="drawer-nav" aria-label="Sections"></nav></div>
-    <div class="drawer__footer"><button class="btn btn--ghost btn--block" id="logout-drawer" type="button"><span data-icon="logout" data-size="18"></span>Se déconnecter</button></div>
-  </aside>
-
   <dialog class="dialog" id="dlg-approve" aria-labelledby="dlg-approve-title">
     <form class="dialog__body" id="form-approve" novalidate>
       <h2 class="dialog__title" id="dlg-approve-title">Accepter ce restaurant</h2>
@@ -305,8 +299,9 @@
         <div class="field__hint" id="approve-cdf-hint">Montant facturé en monnaie locale si configuré sur le serveur.</div>
       </div>
       <div class="field mt-1">
-        <label class="label" for="approve-trial">Jours d'accès initial</label>
+        <label class="label" for="approve-trial">Jours d'essai gratuit</label>
         <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" value="30" inputmode="numeric" required>
+        <div class="field__hint">Pendant ces jours, le restaurant utilise Tablo gratuitement. Ensuite, il doit payer le prix mensuel.</div>
       </div>
       <div class="form-error mt-2" data-form-error role="alert" hidden></div>
       <div class="dialog__actions">
@@ -325,6 +320,11 @@
         <input class="input" id="sub-price" name="price" type="text" inputmode="decimal" maxlength="9" required>
       </div>
       <div class="field">
+        <label class="label" for="sub-trial">Jours d'essai gratuit (à partir d'aujourd'hui)</label>
+        <input class="input" id="sub-trial" name="trial" type="number" min="0" max="365" inputmode="numeric" placeholder="Laisser vide pour ne pas changer">
+        <div class="field__hint">Remplace la date de fin ci-dessous : l'essai gratuit se termine dans ce nombre de jours.</div>
+      </div>
+      <div class="field">
         <label class="label" for="sub-until">Fin d'abonnement</label>
         <input class="input" id="sub-until" name="until" type="datetime-local">
       </div>
@@ -338,6 +338,18 @@
         <button class="btn btn--primary" type="submit">Enregistrer</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog class="dialog" id="dlg-members" aria-labelledby="dlg-members-title">
+    <div class="dialog__body">
+      <h2 class="dialog__title" id="dlg-members-title">Utilisateurs</h2>
+      <p class="dialog__text" id="dlg-members-text"></p>
+      <div class="members-list" id="members-list"></div>
+      <p class="text-sm text-muted mt-1" id="members-empty" hidden>Aucun utilisateur.</p>
+      <div class="dialog__actions">
+        <button class="btn btn--ghost" type="button" data-close>Fermer</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog class="dialog" id="dlg-paid" aria-labelledby="dlg-paid-title">

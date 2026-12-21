@@ -1581,266 +1581,32 @@ adminRouter.get(
     });
   })
 );
-
 adminRouter.post(
   '/restaurants/:id/approve',
   wrap(async (req, res) => {
     const id = uuidSchema.parse(req.params.id);
-    const body = z.object({ trialDays: z.number().int().min(0).max(365).default(7) }).strict().parse(req.body || {});
+    const body = z
+      .object({
+        trialDays: z.number().int().min(0).max(365).default(30),
+        priceUsd: z.number().min(0).max(100000).optional()
+      })
+      .strict()
+      .parse(req.body || {});
     const { data: restaurant, error } = await db.from('restaurants').select('*').eq('id', id).maybeSingle();
     if (error) throw error;
     if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
     if (restaurant.status === 'approved') throw new HttpError(409, 'Ce restaurant est déjà accepté');
     const update = { status: 'approved' };
+    if (body.priceUsd !== undefined) update.price_usd = Math.round(body.priceUsd * 100) / 100;
     const stillPaid = restaurant.paid_until && Date.parse(restaurant.paid_until) > Date.now();
     if (!stillPaid && body.trialDays > 0) update.paid_until = new Date(Date.now() + body.trialDays * DAY_MS).toISOString();
     const updated = await db.from('restaurants').update(update).eq('id', id);
     if (updated.error) throw updated.error;
     menuCache.delete(restaurant.slug);
-    await audit(req.admin, 'restaurant_accepte', id, { trialDays: body.trialDays });
-    res.json({ ok: true });
-  })
-);
-
-const simpleAdminAction = (action, patch) =>
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const { data, error } = await db.from('restaurants').update(patch).eq('id', id).select('id,slug').maybeSingle();
-    if (error) throw error;
-    if (!data) throw new HttpError(404, 'Restaurant introuvable');
-    menuCache.delete(data.slug);
-    await audit(req.admin, action, id, {});
-    res.json({ ok: true });
-  });
-
-adminRouter.post('/restaurants/:id/reject', simpleAdminAction('restaurant_refuse', { status: 'rejected' }));
-adminRouter.post('/restaurants/:id/block', simpleAdminAction('restaurant_bloque', { blocked_manually: true }));
-adminRouter.post('/restaurants/:id/unblock', simpleAdminAction('restaurant_reactive', { blocked_manually: false }));
-
-adminRouter.patch(
-  '/restaurants/:id/subscription',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const body = z
-      .object({
-        priceUsd: z.number().min(0).max(100000).optional(),
-        paidUntil: z.string().datetime({ offset: true }).optional(),
-        graceDays: z.number().int().min(0).max(30).optional()
-      })
-      .strict()
-      .refine((value) => Object.keys(value).length > 0)
-      .parse(req.body);
-    const update = {};
-    if (body.priceUsd !== undefined) update.price_usd = Math.round(body.priceUsd * 100) / 100;
-    if (body.paidUntil !== undefined) update.paid_until = new Date(body.paidUntil).toISOString();
-    if (body.graceDays !== undefined) update.grace_days = body.graceDays;
-    const { data, error } = await db.from('restaurants').update(update).eq('id', id).select('id').maybeSingle();
-    if (error) throw error;
-    if (!data) throw new HttpError(404, 'Restaurant introuvable');
-    await audit(req.admin, 'abonnement_modifie', id, update);
-    res.json({ ok: true });
-  })
-);
-
-adminRouter.post(
-  '/restaurants/:id/mark-paid',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const body = z
-      .object({
-        days: z.number().int().min(1).max(366).default(30),
-        amount: moneySchema.optional(),
-        currency: currencySchema.default('USD')
-      })
-      .strict()
-      .parse(req.body || {});
-    const { data: restaurant, error } = await db.from('restaurants').select('id,price_usd').eq('id', id).maybeSingle();
-    if (error) throw error;
-    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
-    let amount = body.amount ? centsToString(toCents(body.amount)) : null;
-    if (!amount) {
-      if (priceToCents(restaurant.price_usd) <= 0) throw new HttpError(400, 'Indiquez le montant reçu');
-      amount = centsToString(priceToCents(restaurant.price_usd));
-    }
-    const inserted = await db.from('payments').insert({
-      restaurant_id: id,
-      source: 'manual',
-      amount,
-      currency: body.currency,
-      status: 'SUCCESS',
-      period_days: body.days,
-      applied: true,
-      created_by: req.admin.id,
-      verified_at: new Date().toISOString()
+    await audit(req.admin, 'restaurant_accepte', id, {
+      trialDays: body.trialDays,
+      priceUsd: body.priceUsd !== undefined ? update.price_usd : Number(restaurant.price_usd)
     });
-    if (inserted.error) throw inserted.error;
-    const extension = await db.rpc('extend_subscription', { p_restaurant: id, p_days: body.days });
-    if (extension.error) throw extension.error;
-    await audit(req.admin, 'marque_paye', id, { days: body.days, currency: body.currency });
-    res.json({ ok: true, paidUntil: extension.data });
+    res.json({ ok: true });
   })
 );
-
-adminRouter.get(
-  '/alerts',
-  wrap(async (req, res) => {
-    const { data, error } = await db
-      .from('restaurants')
-      .select('id,slug,name,status,paid_until,grace_days,blocked_manually,price_usd')
-      .eq('status', 'approved')
-      .limit(2000);
-    if (error) throw error;
-    const pendingCount = await db.from('restaurants').select('id', { count: 'exact', head: true }).eq('status', 'pending');
-    if (pendingCount.error) throw pendingCount.error;
-    const expiring = [];
-    const grace = [];
-    const blocked = [];
-    const soon = Date.now() + GRACE_ALERT_DAYS * DAY_MS;
-    for (const row of data) {
-      const state = subscriptionState(row);
-      const item = {
-        id: row.id,
-        slug: row.slug,
-        name: row.name,
-        paidUntil: row.paid_until,
-        graceEndsAt: graceEndsAt(row),
-        blockedManually: row.blocked_manually,
-        priceUsd: Number(row.price_usd)
-      };
-      if (state === 'active' && row.paid_until && Date.parse(row.paid_until) <= soon) expiring.push(item);
-      else if (state === 'grace') grace.push(item);
-      else if (state === 'blocked') blocked.push(item);
-    }
-    res.json({ expiring, grace, blocked, pendingCount: pendingCount.count });
-  })
-);
-
-adminRouter.get(
-  '/payments',
-  wrap(async (req, res) => {
-    const query = z
-      .object({ restaurantId: uuidSchema.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) })
-      .parse(req.query);
-    let request = db
-      .from('payments')
-      .select('id,restaurant_id,source,amount,currency,net_amount,status,period_days,applied,created_at,verified_at,restaurants(name,slug)')
-      .order('created_at', { ascending: false })
-      .limit(query.limit);
-    if (query.restaurantId) request = request.eq('restaurant_id', query.restaurantId);
-    const { data, error } = await request;
-    if (error) throw error;
-    res.json({ payments: data });
-  })
-);
-
-adminRouter.post(
-  '/payments/reconcile',
-  wrap(async (req, res) => {
-    const outcomes = await reconcilePending();
-    await audit(req.admin, 'paiements_rapproches', null, { count: outcomes.length });
-    res.json({ checked: outcomes.length, applied: outcomes.filter((item) => item.result === 'applied').length });
-  })
-);
-
-adminRouter.get(
-  '/audit',
-  wrap(async (req, res) => {
-    const query = z.object({ limit: z.coerce.number().int().min(1).max(200).default(100) }).parse(req.query);
-    const { data, error } = await db
-      .from('audit_log')
-      .select('id,actor_email,action,restaurant_id,meta,created_at')
-      .order('created_at', { ascending: false })
-      .limit(query.limit);
-    if (error) throw error;
-    res.json({ entries: data });
-  })
-);
-
-app.use('/api/admin', adminRouter);
-
-app.use('/api', (req, res) => {
-  res.status(404).json({ error: 'Introuvable' });
-});
-
-app.get('/vendor/supabase.js', (req, res) => {
-  try {
-    const entry = require.resolve('@supabase/supabase-js');
-    const bundle = path.join(path.dirname(entry), 'umd', 'supabase.js');
-    res.set({ 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=86400' });
-    res.sendFile(bundle);
-  } catch (error) {
-    res.status(404).type('text/plain').send('Introuvable');
-  }
-});
-
-app.get(['/', '/index.html'], pageHandler('index.html'));
-app.get('/app.html', pageHandler('app.html'));
-app.get('/admin.html', pageHandler('admin.html'));
-
-app.use(
-  express.static(PUBLIC_DIR, {
-    index: false,
-    dotfiles: 'ignore',
-    etag: true,
-    setHeaders: (res, filePath) => {
-      const base = path.basename(filePath);
-      if (/\.(png|ico|svg|webp|jpg|jpeg)$/i.test(base)) res.setHeader('Cache-Control', 'public, max-age=604800');
-      else res.setHeader('Cache-Control', 'no-cache');
-      if (base === 'sw.js') res.setHeader('Service-Worker-Allowed', '/');
-      if (base === 'manifest.json') res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-    }
-  })
-);
-
-app.use((req, res) => {
-  res.status(404).type('text/plain').send('Page introuvable');
-});
-
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    next(err);
-    return;
-  }
-  if (err instanceof HttpError) {
-    res.status(err.status).json({ error: err.message });
-    return;
-  }
-  if (err instanceof z.ZodError) {
-    const fields = [...new Set(err.issues.map((issue) => issue.path.join('.')))].slice(0, 10);
-    res.status(400).json({ error: 'Données invalides', fields });
-    return;
-  }
-  if (err && err.type === 'entity.too.large') {
-    res.status(413).json({ error: 'Requête trop volumineuse' });
-    return;
-  }
-  if (err && (err.type === 'entity.parse.failed' || err instanceof SyntaxError)) {
-    res.status(400).json({ error: 'Requête invalide' });
-    return;
-  }
-  log('error', 'erreur_non_geree', { message: String((err && err.message) || err).slice(0, 200), code: err && err.code });
-  res.status(500).json({ error: 'Erreur interne. Réessayez plus tard.' });
-});
-
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, value] of pendingAdmin) if (value.exp < now) pendingAdmin.delete(key);
-  for (const [key, value] of usedCodes) if (value < now) usedCodes.delete(key);
-  for (const [key, value] of adminFailures) if (value.until < now && value.count < 5) adminFailures.delete(key);
-  for (const [key, value] of menuCache) if (now - value.at > 60000) menuCache.delete(key);
-}, 60000).unref();
-
-process.on('unhandledRejection', (reason) => {
-  log('error', 'promesse_rejetee', { message: String((reason && reason.message) || reason).slice(0, 200) });
-});
-
-const server = app.listen(PORT, '0.0.0.0', () => {
-  log('info', 'serveur_demarre', { port: PORT });
-});
-server.keepAliveTimeout = 65000;
-server.headersTimeout = 66000;
-
-process.on('SIGTERM', () => {
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 10000).unref();
-});

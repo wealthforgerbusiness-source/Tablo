@@ -1,4 +1,4 @@
-const VERSION = 'tablo-v2';
+const VERSION = 'tablo-v3';
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE = [
   '/style.css',
@@ -9,7 +9,7 @@ const PRECACHE = [
   '/admin.js',
   '/vendor/supabase.js',
   '/manifest.json',
-  '/favicon.ico',
+  '/icons/favicon.ico',
   '/icons/icon-96.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png'

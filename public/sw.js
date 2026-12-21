@@ -1,7 +1,8 @@
-const VERSION = 'tablo-v1';
+const VERSION = 'tablo-v2';
 const STATIC_CACHE = `${VERSION}-static`;
 const PRECACHE = [
   '/style.css',
+  '/shell.css',
   '/core.js',
   '/client.js',
   '/staff.js',
@@ -13,7 +14,7 @@ const PRECACHE = [
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];
-const CODE_PATTERN = /^\/(style\.css|core\.js|client\.js|staff\.js|admin\.js|manifest\.json)$/;
+const CODE_PATTERN = /^\/(style\.css|shell\.css|core\.js|client\.js|staff\.js|admin\.js|manifest\.json)$/;
 const ASSET_PATTERN = /^\/(favicon\.ico|vendor\/supabase\.js|icons\/[A-Za-z0-9._-]+\.(png|ico|svg))$/;
 const OFFLINE_PAGE =
   '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hors ligne - Tablo</title></head><body><h1>Vous êtes hors ligne</h1><p>Reconnectez-vous à Internet, puis rechargez la page.</p></body></html>';

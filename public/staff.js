@@ -104,6 +104,159 @@ const state = {
   ready: false
 };
 
+let cashMode = 'day';
+let cashMonthValue = '';
+let cashMonthReport = null;
+
+function currentMonthKey() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function aggregateItemsFromOrders(ordersList) {
+  const map = new Map();
+  let ordersCount = 0;
+  let totalAmount = 0;
+  let paidAmount = 0;
+  for (const order of ordersList) {
+    ordersCount += 1;
+    const total = Number(order.total) || 0;
+    totalAmount += total;
+    if (order.paid) paidAmount += total;
+    for (const item of order.items || []) {
+      const name = String(item.name || 'Article').trim();
+      const qty = Math.max(0, Number(item.qty) || 0);
+      const price = Number(item.price) || 0;
+      const revenue = qty * price;
+      const current = map.get(name) || { name, qty: 0, revenue: 0 };
+      current.qty += qty;
+      current.revenue += revenue;
+      map.set(name, current);
+    }
+  }
+  const items = Array.from(map.values()).sort((a, b) => b.revenue - a.revenue || b.qty - a.qty);
+  return { orders_count: ordersCount, total_amount: totalAmount, paid_amount: paidAmount, items };
+}
+
+function renderSoldItems(items, grandTotal) {
+  const list = $('#cash-items-list');
+  const empty = $('#cash-items-empty');
+  const badge = $('#cash-items-total');
+  if (!list || !empty) return;
+  clear(list);
+  const totalQty = items.reduce((sum, item) => sum + (Number(item.qty) || 0), 0);
+  if (badge) badge.textContent = `${totalQty} plat${totalQty > 1 ? 's' : ''}`;
+  empty.hidden = items.length > 0;
+  for (const item of items) {
+    const rev = Number(item.revenue) || 0;
+    const share = grandTotal > 0 ? Math.round((rev / grandTotal) * 100) : 0;
+    list.append(
+      el(
+        'div',
+        { class: 'list-item row row--between' },
+        el(
+          'div',
+          { class: 'grow' },
+          el('div', { class: 'text-strong', text: item.name }),
+          el('div', { class: 'text-xs text-muted', text: `${item.qty} vendu${item.qty > 1 ? 's' : ''} · ${share} % du total` })
+        ),
+        el('strong', { class: 'nowrap', text: money(rev) })
+      )
+    );
+  }
+}
+
+async function loadMonthlySales(monthKey) {
+  if (!state.restaurant || state.role !== 'owner') return;
+  try {
+    const data = await api(`/api/sales?month=${encodeURIComponent(monthKey)}`);
+    if (data) {
+      cashMonthReport = data;
+      renderCash(true);
+      return;
+    }
+  } catch (error) {
+    cashMonthReport = null;
+    toast('Bilan mensuel pas encore activé côté serveur/Supabase. Le détail du jour reste actif.', { type: 'info' });
+  }
+  renderCash(false);
+}
+
+function bindCashControls() {
+  const monthInput = $('#cash-month');
+  if (monthInput && !monthInput.dataset.bound) {
+    monthInput.dataset.bound = '1';
+    if (!cashMonthValue) cashMonthValue = currentMonthKey();
+    monthInput.value = cashMonthValue;
+    monthInput.addEventListener('change', () => {
+      if (!monthInput.value) return;
+      cashMonthValue = monthInput.value;
+      if (cashMode === 'month') loadMonthlySales(cashMonthValue);
+    });
+  }
+  $$('[data-cash-mode]').forEach((btn) => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      cashMode = btn.dataset.cashMode === 'month' ? 'month' : 'day';
+      $$('[data-cash-mode]').forEach((node) => node.classList.toggle('is-active', node.dataset.cashMode === cashMode));
+      if (monthInput) monthInput.hidden = cashMode !== 'month';
+      const live = $('#cash-live');
+      if (live) live.hidden = cashMode !== 'day';
+      if (cashMode === 'month') {
+        if (!cashMonthValue) cashMonthValue = currentMonthKey();
+        if (monthInput) monthInput.value = cashMonthValue;
+        loadMonthlySales(cashMonthValue);
+      } else {
+        renderCash(true);
+      }
+    });
+  });
+}
+
+function printOrderReceipt(order) {
+  const zone = $('#receipt-print');
+  if (!zone) {
+    toast('Zone de reçu introuvable dans app.html.', { type: 'error' });
+    return;
+  }
+  clear(zone);
+  const restName = (state.restaurant && state.restaurant.name) || 'Tablo';
+  const rows = (order.items || []).map((item) => {
+    const qty = Number(item.qty) || 0;
+    const price = Number(item.price) || 0;
+    return el(
+      'div',
+      { class: 'receipt__row' },
+      el('span', { text: `${qty}× ${String(item.name || 'Article')}` }),
+      el('span', { text: money(qty * price) })
+    );
+  });
+  zone.append(
+    el(
+      'div',
+      { class: 'receipt' },
+      el('h2', { class: 'receipt__title', text: restName }),
+      el('div', { class: 'receipt__meta', text: `Table ${order.table_number} · ${formatDateTime(order.created_at)}` }),
+      el('div', { class: 'receipt__meta', text: `Commande #${String(order.id).slice(0, 8).toUpperCase()}` }),
+      el('div', { class: 'receipt__line' }),
+      el('div', { class: 'receipt__items' }, rows),
+      el('div', { class: 'receipt__line' }),
+      el('div', { class: 'receipt__row receipt__total' }, el('span', { text: 'TOTAL' }), el('span', { text: money(order.total) })),
+      el('div', { class: 'receipt__meta', text: order.paid ? 'Statut : PAYÉ' : 'Statut : À PAYER' }),
+      order.note ? el('div', { class: 'receipt__note', text: `Note : ${order.note}` }) : null,
+      el('div', { class: 'receipt__foot', text: 'Merci pour votre visite !' })
+    )
+  );
+  document.body.classList.add('is-printing-receipt');
+  const cleanup = () => {
+    document.body.classList.remove('is-printing-receipt');
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+  setTimeout(() => window.print(), 60);
+}
+
 const cents = (value) => {
   const [whole, fraction = ''] = String(value).split('.');
   return Number(whole) * 100 + Number((fraction + '00').slice(0, 2));
@@ -595,13 +748,14 @@ function refreshClock() {
 function renderAll() {
   renderOrders();
   renderTablesView();
+  if (state.view === 'cash' && cashMode === 'day') renderCash(false);
 }
 
 function onStatsChange(payload) {
   const row = payload.new;
   if (!row || row.day !== todayKey()) return;
   state.stats = row;
-  if (state.view === 'cash') renderCash(false);
+  if (state.view === 'cash' && cashMode === 'day') renderCash(false);
 }
 
 function onOrderChange(payload) {
@@ -659,8 +813,8 @@ async function payTable(number) {
   }
 }
 
-function actionButton(label, variant, handler) {
-  const writable = canWrite();
+function actionButton(label, variant, handler, forceEnabled = false) {
+  const writable = forceEnabled || canWrite();
   return el('button', {
     type: 'button',
     class: ['btn', 'btn--sm', variant],
@@ -691,6 +845,9 @@ function orderActions(order) {
   }
   if (order.status === 'delivered' && !order.paid && waiter) {
     actions.push(actionButton('Table payée', 'btn--primary', () => payTable(order.table_number)));
+  }
+  if (waiter) {
+    actions.push(actionButton('Reçu', 'btn--ghost', async () => printOrderReceipt(order), true));
   }
   return actions;
 }
@@ -837,12 +994,22 @@ function renderTablesView() {
 }
 
 function renderCash(animate) {
-  const stats = state.stats || { orders_count: 0, total_amount: 0, paid_amount: 0 };
+  bindCashControls();
+  const isMonth = cashMode === 'month';
+  const dayAgg = aggregateItemsFromOrders(Array.from(state.orders.values()));
+  const stats = isMonth
+    ? cashMonthReport || { orders_count: 0, total_amount: 0, paid_amount: 0, items: [] }
+    : state.stats || dayAgg;
   const total = Number(stats.total_amount) || 0;
   const paid = Number(stats.paid_amount) || 0;
   const remaining = Math.max(0, total - paid);
   const percent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
-  $('#cash-date').textContent = formatDate(new Date().toISOString());
+  if (isMonth) {
+    const [y, m] = (cashMonthValue || currentMonthKey()).split('-');
+    $('#cash-date').textContent = `Bilan du mois ${m}/${y}`;
+  } else {
+    $('#cash-date').textContent = formatDate(new Date().toISOString());
+  }
   const apply = (selector, value, formatter) => {
     const node = $(selector);
     if (animate) countUp(node, value, { format: formatter });
@@ -854,6 +1021,7 @@ function renderCash(animate) {
   apply('#stat-remaining', remaining, money);
   $('#cash-percent').textContent = `${percent} %`;
   $('#cash-progress').style.setProperty('width', `${percent}%`);
+  renderSoldItems(isMonth ? (stats.items || []) : dayAgg.items, total || dayAgg.total_amount);
 }
 
 function markDirty() {

@@ -42,6 +42,7 @@ const ICONS = Object.freeze({
   'chevron-right': 'M9 18l6-6-6-6',
   lock: 'M19 11H5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zM7 11V7a5 5 0 0 1 10 0v4',
   eye: 'M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff: 'M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24M1 1l22 22',
   qr: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v3M14 20h3M20 20h1',
   utensils: 'M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 0-3 2.5-3 6 0 2 1 3 3 3v9',
   chart: 'M12 20V10M18 20V4M6 20v-4',
@@ -631,7 +632,7 @@ export function getClient() {
       const library = window.supabase;
       if (!library || typeof library.createClient !== 'function') throw new Error('sdk_indisponible');
       return library.createClient(config.supabaseUrl, config.supabaseAnonKey, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'tablo-auth' },
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'tablo-auth' },
         realtime: { params: { eventsPerSecond: 5 } }
       });
     })().catch((error) => {
@@ -658,6 +659,16 @@ export async function login(email, password) {
   const client = await getClient();
   const { error } = await client.auth.setSession({ access_token: result.accessToken, refresh_token: result.refreshToken });
   if (error) throw new ApiError(401, 'Connexion impossible. Réessayez.');
+}
+
+export async function loginWithGoogle(redirectPath = '/app.html') {
+  const client = await getClient();
+  const safePath = typeof redirectPath === 'string' && redirectPath.startsWith('/') && !redirectPath.startsWith('//') ? redirectPath : '/app.html';
+  const { error } = await client.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: `${window.location.origin}${safePath}` }
+  });
+  if (error) throw new ApiError(400, 'Connexion avec Google indisponible. Vérifiez la configuration Supabase.');
 }
 
 export async function logout() {

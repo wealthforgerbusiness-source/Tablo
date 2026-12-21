@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tablo Admin">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="icon" href="/favicon.ico" sizes="any">
+  <link rel="icon" href="/icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
   <link rel="apple-touch-icon" href="/icons/icon-180.png">
@@ -39,7 +39,7 @@
         <ul class="auth__points">
           <li><span class="dot"><span data-icon="check" data-size="18"></span></span>Validation des restaurants</li>
           <li><span class="dot"><span data-icon="wallet" data-size="18"></span></span>Abonnements et paiements</li>
-          <li><span class="dot"><span data-icon="shield" data-size="18"></span></span>Double authentification obligatoire</li>
+          <li><span class="dot"><span data-icon="shield" data-size="18"></span></span>Accès sécurisé administrateur</li>
         </ul>
       </div>
       <span class="text-sm">Accès réservé aux administrateurs</span>
@@ -53,7 +53,7 @@
 
         <section data-panel="login">
           <h2 class="auth__title">Connexion administrateur</h2>
-          <p class="auth__sub">Votre mot de passe, puis un code à 6 chiffres.</p>
+          <p class="auth__sub">Connectez-vous à votre espace de gestion Tablo.</p>
           <form id="login-form" class="stack" novalidate>
             <div class="field">
               <label class="label" for="login-email">Adresse e-mail</label>
@@ -61,10 +61,13 @@
             </div>
             <div class="field">
               <label class="label" for="login-password">Mot de passe</label>
-              <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+              <div class="input-group">
+                <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+                <button class="input-group__action" type="button" data-toggle-password="login-password" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20"></span></button>
+              </div>
             </div>
             <div class="form-error" data-form-error role="alert" hidden></div>
-            <button class="btn btn--primary btn--lg btn--block" type="submit">Continuer</button>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Se connecter</button>
           </form>
           <div class="auth__switch">Première connexion ? <button type="button" data-go="register">Créer mon compte administrateur</button></div>
         </section>
@@ -79,7 +82,10 @@
             </div>
             <div class="field">
               <label class="label" for="reg-password">Mot de passe</label>
-              <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" maxlength="72" required>
+              <div class="input-group">
+                <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" maxlength="72" required>
+                <button class="input-group__action" type="button" data-toggle-password="reg-password" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20"></span></button>
+              </div>
               <div class="field__hint">10 caractères minimum, avec des lettres et des chiffres.</div>
             </div>
             <div class="form-error" data-form-error role="alert" hidden></div>
@@ -148,6 +154,9 @@
 
     <div class="grow">
       <header class="topbar">
+        <a class="topbar__brand brand" href="/admin.html" aria-label="Tablo, administration">
+          <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
+        </a>
         <button class="nav-toggle" id="admin-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="admin-drawer">
           <span class="nav-toggle__bar"></span>
           <span class="nav-toggle__bar"></span>
@@ -155,6 +164,7 @@
         </button>
         <h1 class="topbar__title grow truncate" id="topbar-title">Restaurants</h1>
         <span class="live" id="session-indicator">Session active</span>
+        <button class="btn btn--ghost btn--icon topbar__mobile-logout" id="logout-top" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="19"></span></button>
       </header>
 
       <main class="app__main">
@@ -254,10 +264,29 @@
         </section>
       </main>
     </div>
+
+    <nav class="mobile-tabs mobile-tabs--4" id="mobile-tabs" aria-label="Navigation administrateur mobile">
+      <button class="mobile-tabs__item" type="button" data-view="restaurants" aria-label="Restaurants">
+        <span class="mobile-tabs__icon" data-icon="utensils" data-size="21"></span>
+        <span class="mobile-tabs__label">Restos</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="alerts" aria-label="Alertes">
+        <span class="mobile-tabs__icon" data-icon="alert" data-size="21"></span>
+        <span class="mobile-tabs__label">Alertes</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="payments" aria-label="Paiements">
+        <span class="mobile-tabs__icon" data-icon="wallet" data-size="21"></span>
+        <span class="mobile-tabs__label">Paiements</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="audit" aria-label="Journal d'audit">
+        <span class="mobile-tabs__icon" data-icon="list" data-size="21"></span>
+        <span class="mobile-tabs__label">Audit</span>
+      </button>
+    </nav>
   </div>
 
   <div class="drawer-overlay" id="admin-overlay" hidden></div>
-  <aside class="drawer" id="admin-drawer" data-side="right" aria-label="Menu de navigation" hidden>
+  <aside class="drawer" id="admin-drawer" data-side="bottom" aria-label="Menu de navigation" hidden>
     <div class="drawer__header">
       <span class="brand"><img class="logo-img" src="/icons/icon-96.png" alt="" width="36" height="36"><span>Admin</span></span>
       <button class="btn btn--ghost btn--icon" id="admin-drawer-close" type="button" aria-label="Fermer le menu"><span data-icon="x" data-size="22"></span></button>

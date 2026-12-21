@@ -300,13 +300,18 @@
       <h2 class="dialog__title" id="dlg-approve-title">Accepter ce restaurant</h2>
       <p class="dialog__text" id="dlg-approve-text"></p>
       <div class="field mt-2">
-        <label class="label" for="approve-trial">Jours d'essai offerts</label>
-        <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" value="7" inputmode="numeric" required>
+        <label class="label" for="approve-price">Prix mensuel de l'abonnement (USD)</label>
+        <input class="input" id="approve-price" name="priceUsd" type="text" inputmode="decimal" maxlength="9" placeholder="Ex: 10" required>
+        <div class="field__hint" id="approve-cdf-hint">Montant facturé en monnaie locale si configuré sur le serveur.</div>
+      </div>
+      <div class="field mt-1">
+        <label class="label" for="approve-trial">Jours d'accès initial</label>
+        <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" value="30" inputmode="numeric" required>
       </div>
       <div class="form-error mt-2" data-form-error role="alert" hidden></div>
       <div class="dialog__actions">
         <button class="btn btn--ghost" type="button" data-close>Annuler</button>
-        <button class="btn btn--primary" type="submit">Accepter</button>
+        <button class="btn btn--primary" type="submit">Accepter et activer</button>
       </div>
     </form>
   </dialog>

@@ -7,7 +7,6 @@ import {
   api,
   ApiError,
   errorMessage,
-  createDrawer,
   confirmDialog,
   toast,
   setBusy,
@@ -35,7 +34,6 @@ import {
   stripParams,
   getSession,
   login,
-  loginWithGoogle,
   logout,
   registerRestaurant,
   joinTeam,
@@ -70,8 +68,10 @@ const NAV = [
   { id: 'qr', label: 'Tables et QR', icon: 'qr', roles: ['owner'] },
   { id: 'team', label: 'Équipe', icon: 'users', roles: ['owner'] },
   { id: 'billing', label: 'Abonnement', icon: 'wallet', roles: ['owner'] },
-  { id: 'settings', label: 'Mon restaurant', icon: 'home', roles: ['owner'] }
+  { id: 'settings', label: 'Mon restaurant', icon: 'home', roles: ['owner'] },
+  { id: 'profile', label: 'Profil', icon: 'user', roles: ['owner', 'waiter', 'kitchen'], sidebar: false }
 ];
+const PROFILE_SHORTCUTS = ['qr', 'team', 'billing', 'settings'];
 
 const STATUSES = ['new', 'preparing', 'delivered'];
 const BADGE_BY_STATUS = { new: 'badge--new', preparing: 'badge--prep', delivered: 'badge--done' };
@@ -214,20 +214,6 @@ function setupAuthForms() {
     if (!$('#view-auth').hidden) switchPanel(authPanelFromHash());
   });
 
-  const googleButton = $('#google-login-btn');
-  if (googleButton) {
-    googleButton.addEventListener('click', async () => {
-      setFormError($('#login-form'), '');
-      setBusy(googleButton, true);
-      try {
-        await loginWithGoogle('/app.html');
-      } catch (error) {
-        setFormError($('#login-form'), errorMessage(error));
-        setBusy(googleButton, false);
-      }
-    });
-  }
-
   const loginForm = $('#login-form');
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -319,41 +305,77 @@ function buildNav() {
   const approved = state.restaurant.status === 'approved';
   const items = approved ? NAV.filter((item) => item.roles.includes(state.role)) : [];
   const sidebar = $('#sidebar-nav');
-  const drawer = $('#drawer-nav');
   clear(sidebar);
-  clear(drawer);
-  for (const item of items) {
-    const label = el('span', { text: item.label });
+  for (const item of items.filter((entry) => entry.sidebar !== false)) {
     sidebar.append(
       el(
         'button',
         { type: 'button', class: 'nav-link', dataset: { view: item.id }, on: { click: () => showView(item.id) } },
         icon(item.icon, 20),
-        label,
+        el('span', { text: item.label }),
         item.id === 'orders' ? el('span', { class: 'badge badge--new badge--plain', id: 'nav-orders-badge', hidden: true, text: '0' }) : null
-      )
-    );
-    drawer.append(
-      el(
-        'button',
-        { type: 'button', class: 'drawer__link', dataset: { view: item.id }, on: { click: () => showView(item.id) } },
-        icon(item.icon, 20),
-        el('span', { text: item.label })
       )
     );
   }
   const mobileTabs = $('#mobile-tabs');
   if (mobileTabs) {
     mobileTabs.hidden = !approved;
-    $$('[data-view]', mobileTabs).forEach((tab) => {
+    const visible = $$('[data-view]', mobileTabs).filter((tab) => {
       const allowed = items.some((item) => item.id === tab.dataset.view);
       tab.hidden = !allowed;
+      return allowed;
     });
+    mobileTabs.style.setProperty('--tabs', String(Math.max(visible.length, 1)));
   }
+  renderProfileLinks(items);
+}
+
+function renderProfileLinks(items) {
+  const root = $('#profile-links');
+  if (!root) return;
+  clear(root);
+  const shortcuts = items.filter((item) => PROFILE_SHORTCUTS.includes(item.id));
+  root.hidden = shortcuts.length === 0;
+  for (const item of shortcuts) {
+    root.append(
+      el(
+        'button',
+        { type: 'button', class: 'menu-list__item', on: { click: () => showView(item.id) } },
+        el('span', { class: 'menu-list__icon' }, icon(item.icon, 20)),
+        el('span', { class: 'menu-list__label', text: item.label }),
+        icon('chevron-right', 18)
+      )
+    );
+  }
+}
+
+function scrollToTop() {
+  const main = $('#main');
+  if (main) main.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
 }
 
 function setActiveNav(id) {
   $$('[data-view]').forEach((node) => node.classList.toggle('is-active', node.dataset.view === id));
+  const secondary = PROFILE_SHORTCUTS.includes(id);
+  $$('#mobile-tabs [data-view="profile"]').forEach((node) => node.classList.toggle('is-active', id === 'profile' || secondary));
+}
+
+function safeAvatar(url) {
+  return typeof url === 'string' && /^https:\/\//.test(url) ? url : null;
+}
+
+function paintAvatar(node, name, url) {
+  if (!node) return;
+  clear(node);
+  const safe = safeAvatar(url);
+  node.classList.toggle('has-photo', Boolean(safe));
+  if (safe) {
+    const img = el('img', { src: safe, alt: '', width: 80, height: 80, loading: 'lazy' });
+    node.append(img);
+  } else {
+    node.textContent = (name || '?').trim().charAt(0).toUpperCase() || '?';
+  }
 }
 
 function renderIdentity() {
@@ -361,9 +383,37 @@ function renderIdentity() {
   $('#side-restaurant').textContent = restaurant.name;
   $('#user-name').textContent = me.member.displayName;
   $('#user-role').textContent = ROLE_LABELS[me.member.role] || me.member.role;
-  $('#user-avatar').textContent = (me.member.displayName || '?').trim().charAt(0).toUpperCase() || '?';
+  paintAvatar($('#user-avatar'), me.member.displayName, me.member.avatarUrl);
   const logo = $('#side-logo');
   logo.src = restaurant.logoUrl && /^https:\/\//.test(restaurant.logoUrl) ? restaurant.logoUrl : '/icons/icon-96.png';
+  const tabAvatar = $('#tab-avatar');
+  if (tabAvatar) {
+    const photo = safeAvatar(me.member.avatarUrl);
+    tabAvatar.hidden = !photo;
+    const tabIcon = tabAvatar.parentElement.querySelector('.mobile-tabs__icon');
+    if (tabIcon) tabIcon.hidden = Boolean(photo);
+    clear(tabAvatar);
+    if (photo) tabAvatar.append(el('img', { src: photo, alt: '', width: 24, height: 24 }));
+  }
+  if (state.view === 'profile') renderProfile();
+}
+
+function renderProfile() {
+  const { me, restaurant } = state;
+  $('#profile-name').textContent = me.member.displayName;
+  $('#profile-meta').textContent = `${ROLE_LABELS[me.member.role] || me.member.role} · ${restaurant.name}`;
+  $('#profile-display').value = me.member.displayName;
+  $('#profile-email').value = (me.user && me.user.email) || '';
+  const badge = $('#profile-state');
+  badge.className = `badge badge--${restaurant.state || 'active'}`;
+  badge.textContent = STATE_LABELS[restaurant.state] || '';
+  const photo = safeAvatar(me.member.avatarUrl);
+  const img = $('#profile-avatar-img');
+  img.hidden = !photo;
+  if (photo) img.src = photo;
+  const fallback = $('#profile-avatar-fallback');
+  fallback.hidden = Boolean(photo);
+  fallback.textContent = (me.member.displayName || '?').trim().charAt(0).toUpperCase() || '?';
 }
 
 function renderSubscription() {
@@ -427,9 +477,9 @@ function showView(id, { silent = false } = {}) {
   });
   $('#topbar-title').textContent = TITLES[id];
   setActiveNav(id);
-  if (state.drawer) state.drawer.close();
   if (!silent) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${id}`);
-  window.scrollTo({ top: 0 });
+  scrollToTop();
+  if (id === 'profile') renderProfile();
   if (id === 'orders') renderOrders();
   if (id === 'tables') renderTablesView();
   if (id === 'cash') renderCash(true);
@@ -1597,6 +1647,52 @@ function setupSettings() {
   });
 }
 
+function setupProfile() {
+  $('#avatar-input').addEventListener('change', async (event) => {
+    const input = event.currentTarget;
+    const file = input.files && input.files[0];
+    input.value = '';
+    if (!file) return;
+    const label = $('#profile-avatar-label');
+    label.classList.add('is-loading');
+    try {
+      const url = await uploadImage(file);
+      await api('/api/me', { method: 'PATCH', body: { avatarUrl: url } });
+      state.me.member.avatarUrl = url;
+      renderIdentity();
+      renderProfile();
+      toast('Photo de profil mise à jour.', { type: 'success' });
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      label.classList.remove('is-loading');
+    }
+  });
+  const form = $('#profile-form');
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(form, '');
+    const displayName = $('#profile-display').value.trim();
+    if (displayName.length < 1) {
+      setFormError(form, 'Saisissez votre nom.');
+      return;
+    }
+    const button = $('button[type="submit"]', form);
+    setBusy(button, true);
+    try {
+      await api('/api/me', { method: 'PATCH', body: { displayName } });
+      state.me.member.displayName = displayName;
+      renderIdentity();
+      renderProfile();
+      toast('Profil enregistré.', { type: 'success' });
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+}
+
 function updateSoundButton() {
   const button = $('#sound-toggle');
   button.setAttribute('aria-pressed', String(state.soundOn));
@@ -1606,12 +1702,11 @@ function updateSoundButton() {
 }
 
 function setupChrome() {
-  const openers = [$('#app-nav-toggle'), $('#mobile-tabs-more')].filter(Boolean);
-  state.drawer = createDrawer({ panel: $('#app-drawer'), overlay: $('#app-overlay'), openers, side: 'bottom' });
-  $('#app-drawer-close').addEventListener('click', () => state.drawer.close());
   $$('#mobile-tabs [data-view]').forEach((tab) => {
     tab.addEventListener('click', () => showView(tab.dataset.view));
   });
+  $('#side-profile').addEventListener('click', () => showView('profile'));
+  setupProfile();
   $('#sound-toggle').addEventListener('click', () => {
     state.soundOn = !state.soundOn;
     store.set(SOUND_KEY, state.soundOn);
@@ -1620,8 +1715,8 @@ function setupChrome() {
     toast(state.soundOn ? 'Alerte sonore activée.' : 'Alerte sonore désactivée.');
   });
   updateSoundButton();
-  for (const id of ['#logout-side', '#logout-drawer']) {
-    $(id).addEventListener('click', () => signOut());
+  for (const node of $$('#logout-side, #logout-profile, [data-logout]')) {
+    node.addEventListener('click', () => signOut());
   }
   $$('#orders-filter button').forEach((button) => {
     button.addEventListener('click', () => {
@@ -1649,7 +1744,7 @@ function setupChrome() {
 }
 
 function setupInstall() {
-  const buttons = [$('#install-side'), $('#install-drawer')];
+  const buttons = [$('#install-side'), $('#install-profile')];
   const update = () => buttons.forEach((button) => {
     button.hidden = !canPromptInstall();
   });

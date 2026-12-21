@@ -1,0 +1,691 @@
+import {
+  $,
+  $$,
+  el,
+  clear,
+  icon,
+  api,
+  ApiError,
+  errorMessage,
+  createDrawer,
+  confirmDialog,
+  toast,
+  setBusy,
+  setFormError,
+  formValues,
+  formatMoney,
+  formatDate,
+  formatDateTime,
+  isEmail,
+  passwordIssues,
+  normalizeMoneyInput,
+  copyText,
+  sessionStore,
+  debounce,
+  registerServiceWorker,
+  staggerIn,
+  STATE_LABELS
+} from '/core.js';
+
+const SESSION_KEY = 'tablo:admin-session';
+const NAV = [
+  { id: 'restaurants', label: 'Restaurants', icon: 'utensils' },
+  { id: 'alerts', label: 'Alertes', icon: 'bell' },
+  { id: 'payments', label: 'Paiements', icon: 'wallet' },
+  { id: 'audit', label: 'Journal', icon: 'list' }
+];
+const ACTION_LABELS = {
+  admin_inscrit: 'Compte administrateur créé',
+  admin_connecte: 'Connexion administrateur',
+  admin_totp_echec: 'Échec du code de double authentification',
+  restaurant_inscrit: 'Restaurant inscrit',
+  restaurant_accepte: 'Restaurant accepté',
+  restaurant_refuse: 'Restaurant refusé',
+  restaurant_bloque: 'Restaurant bloqué',
+  restaurant_reactive: 'Restaurant réactivé',
+  abonnement_modifie: 'Abonnement modifié',
+  marque_paye: 'Marqué comme payé',
+  abonnement_paye: 'Abonnement payé via SasPay',
+  paiement_incoherent: 'Paiement incohérent détecté',
+  paiements_rapproches: 'Paiements rapprochés',
+  invitation_creee: 'Invitation créée',
+  invitation_acceptee: 'Invitation acceptée',
+  membre_desactive: 'Membre désactivé',
+  membre_reactive: 'Membre réactivé',
+  membre_supprime: 'Membre supprimé',
+  table_jeton_regenere: 'Jeton de table régénéré'
+};
+const STATUS_LABELS = { pending: 'En attente', approved: 'Accepté', rejected: 'Refusé' };
+
+const state = {
+  view: 'restaurants',
+  restaurants: [],
+  challenge: null,
+  email: null,
+  drawer: null,
+  clock: null,
+  target: null
+};
+
+function hydrateIcons(root = document) {
+  $$('[data-icon]', root).forEach((node) => {
+    if (!node.firstChild) node.append(icon(node.dataset.icon, Number(node.dataset.size) || 20));
+  });
+}
+
+function finishLoading() {
+  const loader = $('#page-loader');
+  if (!loader) return;
+  loader.classList.add('is-done');
+  setTimeout(() => loader.remove(), 600);
+}
+
+function openDialog(dialog) {
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute('open', '');
+  }
+}
+
+function closeDialog(dialog) {
+  if (typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+}
+
+function readSession() {
+  const saved = sessionStore.get(SESSION_KEY, null);
+  if (!saved || typeof saved.accessToken !== 'string' || typeof saved.adminSession !== 'string' || saved.exp < Date.now()) {
+    sessionStore.remove(SESSION_KEY);
+    return null;
+  }
+  return saved;
+}
+
+async function adminApi(path, options = {}) {
+  const session = readSession();
+  if (!session) {
+    signOut('Session administrateur expirée. Reconnectez-vous.');
+    throw new ApiError(401, 'Session administrateur expirée.');
+  }
+  try {
+    return await api(path, {
+      ...options,
+      auth: false,
+      headers: { Authorization: `Bearer ${session.accessToken}`, 'X-Admin-Session': session.adminSession }
+    });
+  } catch (error) {
+    if (error instanceof ApiError && [401, 403].includes(error.status)) signOut('Session administrateur expirée. Reconnectez-vous.');
+    throw error;
+  }
+}
+
+function switchPanel(name) {
+  for (const panel of $$('[data-panel]')) {
+    const active = panel.dataset.panel === name;
+    panel.hidden = !active;
+    if (active) {
+      panel.classList.remove('view-enter');
+      void panel.offsetWidth;
+      panel.classList.add('view-enter');
+    }
+  }
+}
+
+function showLogin(panel, message) {
+  $('#view-admin').hidden = true;
+  $('#view-login').hidden = false;
+  switchPanel(panel || 'login');
+  if (message) setFormError($('#login-form'), message);
+  finishLoading();
+}
+
+function setupAuth() {
+  $$('[data-go]').forEach((button) => button.addEventListener('click', () => switchPanel(button.dataset.go)));
+
+  const loginForm = $('#login-form');
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(loginForm, '');
+    const values = formValues(loginForm);
+    if (!isEmail(values.email) || !values.password) {
+      setFormError(loginForm, 'Saisissez votre adresse e-mail et votre mot de passe.');
+      return;
+    }
+    const button = $('button[type="submit"]', loginForm);
+    setBusy(button, true);
+    try {
+      const result = await api('/api/admin/login', { method: 'POST', auth: false, body: { email: values.email.toLowerCase(), password: values.password } });
+      state.challenge = result.challenge;
+      state.email = values.email.toLowerCase();
+      loginForm.reset();
+      if (result.step === 'enroll') {
+        const image = $('#enroll-qr');
+        image.src = result.qr;
+        image.hidden = false;
+        $('#enroll-secret').value = result.secret;
+        switchPanel('enroll');
+      } else {
+        switchPanel('totp');
+      }
+    } catch (error) {
+      setFormError(loginForm, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+  });
+
+  const registerForm = $('#register-form');
+  registerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setFormError(registerForm, '');
+    const values = formValues(registerForm);
+    const issues = passwordIssues(values.password || '');
+    if (!isEmail(values.email)) return setFormError(registerForm, 'Adresse e-mail invalide.');
+    if (issues.length > 0) return setFormError(registerForm, `Mot de passe : ${issues.join(', ')}.`);
+    const button = $('button[type="submit"]', registerForm);
+    setBusy(button, true);
+    try {
+      await api('/api/admin/register', { method: 'POST', auth: false, body: { email: values.email.toLowerCase(), password: values.password } });
+      registerForm.reset();
+      switchPanel('login');
+      toast('Compte créé. Connectez-vous pour activer la double authentification.', { type: 'success' });
+    } catch (error) {
+      setFormError(registerForm, errorMessage(error));
+    } finally {
+      setBusy(button, false);
+    }
+    return undefined;
+  });
+
+  for (const [formId, inputId] of [['#totp-form', '#totp-code'], ['#enroll-form', '#enroll-code']]) {
+    const form = $(formId);
+    $(inputId).addEventListener('input', (event) => {
+      event.target.value = event.target.value.replace(/\D/g, '').slice(0, 6);
+    });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      setFormError(form, '');
+      const code = $(inputId).value.trim();
+      if (!/^\d{6}$/.test(code)) {
+        setFormError(form, 'Le code contient 6 chiffres.');
+        return;
+      }
+      const button = $('button[type="submit"]', form);
+      setBusy(button, true);
+      try {
+        const result = await api('/api/admin/totp', { method: 'POST', auth: false, body: { challenge: state.challenge, code } });
+        sessionStore.set(SESSION_KEY, {
+          accessToken: result.accessToken,
+          adminSession: result.adminSession,
+          email: state.email,
+          exp: Date.now() + Number(result.expiresIn) * 1000
+        });
+        form.reset();
+        state.challenge = null;
+        $('#enroll-qr').hidden = true;
+        $('#enroll-secret').value = '';
+        await startAdmin();
+      } catch (error) {
+        setFormError(form, errorMessage(error));
+        if (error instanceof ApiError && error.status === 401 && /expirée/.test(error.message)) switchPanel('login');
+      } finally {
+        setBusy(button, false);
+      }
+    });
+  }
+  $('#enroll-copy').addEventListener('click', async () => {
+    const ok = await copyText($('#enroll-secret').value);
+    toast(ok ? 'Clé copiée.' : 'Copie impossible.', { type: ok ? 'success' : 'error' });
+  });
+}
+
+function buildNav() {
+  const sidebar = $('#admin-nav');
+  const drawer = $('#drawer-nav');
+  clear(sidebar);
+  clear(drawer);
+  for (const item of NAV) {
+    sidebar.append(
+      el(
+        'button',
+        { type: 'button', class: 'nav-link', dataset: { view: item.id }, on: { click: () => showView(item.id) } },
+        icon(item.icon, 20),
+        el('span', { text: item.label }),
+        item.id === 'alerts' ? el('span', { class: 'badge badge--new badge--plain', id: 'nav-alerts-badge', hidden: true, text: '0' }) : null
+      )
+    );
+    drawer.append(
+      el('button', { type: 'button', class: 'drawer__link', dataset: { view: item.id }, on: { click: () => showView(item.id) } }, icon(item.icon, 20), el('span', { text: item.label }))
+    );
+  }
+}
+
+function showView(id) {
+  if (!NAV.some((item) => item.id === id)) return;
+  state.view = id;
+  $$('[data-panel-view]').forEach((node) => {
+    const active = node.dataset.panelView === id;
+    node.hidden = !active;
+    if (active) {
+      node.classList.remove('view-enter');
+      void node.offsetWidth;
+      node.classList.add('view-enter');
+    }
+  });
+  $$('[data-view]').forEach((node) => node.classList.toggle('is-active', node.dataset.view === id));
+  $('#topbar-title').textContent = NAV.find((item) => item.id === id).label;
+  if (state.drawer) state.drawer.close();
+  window.scrollTo({ top: 0 });
+  if (id === 'restaurants') loadRestaurants();
+  if (id === 'alerts') loadAlerts();
+  if (id === 'payments') loadPayments();
+  if (id === 'audit') loadAudit();
+}
+
+function button(label, variant, handler) {
+  return el('button', {
+    type: 'button',
+    class: ['btn', 'btn--sm', variant],
+    text: label,
+    on: {
+      click: async (event) => {
+        const node = event.currentTarget;
+        setBusy(node, true);
+        try {
+          await handler();
+        } finally {
+          setBusy(node, false);
+        }
+      }
+    }
+  });
+}
+
+function stateBadge(value) {
+  return el('span', { class: `badge badge--${value}`, text: STATE_LABELS[value] || value });
+}
+
+function restaurantRow(restaurant) {
+  const actions = [];
+  if (restaurant.status === 'pending' || restaurant.status === 'rejected') actions.push(button('Accepter', 'btn--primary', async () => openApprove(restaurant)));
+  if (restaurant.status === 'pending') actions.push(button('Refuser', 'btn--secondary', () => rejectRestaurant(restaurant)));
+  if (restaurant.status === 'approved') {
+    actions.push(
+      restaurant.blockedManually
+        ? button('Réactiver', 'btn--primary', () => setBlocked(restaurant, false))
+        : button('Bloquer', 'btn--secondary', () => setBlocked(restaurant, true))
+    );
+    actions.push(button('Abonnement', 'btn--secondary', async () => openSub(restaurant)));
+    actions.push(button('Marquer payé', 'btn--primary', async () => openPaid(restaurant)));
+  }
+  const subscription =
+    restaurant.status === 'approved'
+      ? el(
+          'div',
+          null,
+          stateBadge(restaurant.state),
+          el('div', { class: 'text-xs text-muted', text: restaurant.paidUntil ? `Jusqu'au ${formatDate(restaurant.paidUntil)}` : 'Aucune échéance' })
+        )
+      : el('span', { class: 'text-muted text-sm', text: '-' });
+  return el(
+    'tr',
+    { dataset: { id: restaurant.id } },
+    el('td', null, el('div', { class: 'text-strong', text: restaurant.name }), el('div', { class: 'text-xs text-muted', text: `${restaurant.slug} · inscrit le ${formatDate(restaurant.createdAt)}` })),
+    el('td', null, el('div', { text: restaurant.ownerName || '-' }), el('div', { class: 'text-xs text-muted', text: restaurant.ownerEmail || '' })),
+    el('td', null, el('span', { class: `badge badge--${restaurant.status === 'approved' ? 'active' : restaurant.status}`, text: STATUS_LABELS[restaurant.status] || restaurant.status })),
+    el('td', null, subscription),
+    el('td', { class: 'nowrap', text: formatMoney(restaurant.priceUsd, 'USD') }),
+    el('td', null, el('div', { class: 'cluster' }, actions))
+  );
+}
+
+async function loadRestaurants() {
+  const query = new URLSearchParams({ limit: '100' });
+  const search = $('#filter-search').value.trim();
+  if (search) query.set('search', search);
+  if ($('#filter-status').value) query.set('status', $('#filter-status').value);
+  if ($('#filter-state').value) query.set('state', $('#filter-state').value);
+  try {
+    const result = await adminApi(`/api/admin/restaurants?${query.toString()}`);
+    state.restaurants = result.restaurants;
+    const body = $('#restaurants-body');
+    clear(body);
+    result.restaurants.forEach((restaurant) => body.append(restaurantRow(restaurant)));
+    $('#restaurants-empty').hidden = result.restaurants.length > 0;
+    $('#restaurants-count').textContent = `${result.restaurants.length} restaurant${result.restaurants.length > 1 ? 's' : ''}`;
+    staggerIn($$('#restaurants-body tr').slice(0, 15), { step: 25, from: 8 });
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function openApprove(restaurant) {
+  state.target = restaurant;
+  $('#dlg-approve-text').textContent = `${restaurant.name} (${restaurant.ownerEmail || 'gérant inconnu'}) sera visible et pourra commencer à utiliser Tablo.`;
+  $('#approve-trial').value = '7';
+  setFormError($('#form-approve'), '');
+  openDialog($('#dlg-approve'));
+}
+
+async function rejectRestaurant(restaurant) {
+  const accepted = await confirmDialog({
+    title: `Refuser ${restaurant.name} ?`,
+    message: 'Le gérant verra que son inscription a été refusée.',
+    confirmLabel: 'Refuser',
+    danger: true
+  });
+  if (!accepted) return;
+  try {
+    await adminApi(`/api/admin/restaurants/${restaurant.id}/reject`, { method: 'POST', body: {} });
+    toast('Restaurant refusé.', { type: 'success' });
+    await loadRestaurants();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function setBlocked(restaurant, blocked) {
+  const accepted = await confirmDialog({
+    title: blocked ? `Bloquer ${restaurant.name} ?` : `Réactiver ${restaurant.name} ?`,
+    message: blocked
+      ? 'Les commandes et les modifications seront refusées. Les données resteront visibles par le gérant.'
+      : 'Le restaurant retrouvera son fonctionnement normal si son abonnement est à jour.',
+    confirmLabel: blocked ? 'Bloquer' : 'Réactiver',
+    danger: blocked
+  });
+  if (!accepted) return;
+  try {
+    await adminApi(`/api/admin/restaurants/${restaurant.id}/${blocked ? 'block' : 'unblock'}`, { method: 'POST', body: {} });
+    toast(blocked ? 'Restaurant bloqué.' : 'Restaurant réactivé.', { type: 'success' });
+    await loadRestaurants();
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function toLocalInput(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function openSub(restaurant) {
+  state.target = restaurant;
+  $('#dlg-sub-text').textContent = restaurant.name;
+  $('#sub-price').value = String(restaurant.priceUsd);
+  $('#sub-until').value = toLocalInput(restaurant.paidUntil);
+  $('#sub-grace').value = String(restaurant.graceDays);
+  setFormError($('#form-sub'), '');
+  openDialog($('#dlg-sub'));
+}
+
+function openPaid(restaurant) {
+  state.target = restaurant;
+  $('#dlg-paid-text').textContent = `${restaurant.name} : l'abonnement est prolongé à partir de la fin actuelle, ou d'aujourd'hui s'il est expiré.`;
+  $('#paid-days').value = '30';
+  $('#paid-amount').value = '';
+  $('#paid-currency').value = 'USD';
+  setFormError($('#form-paid'), '');
+  openDialog($('#dlg-paid'));
+}
+
+function setupDialogs() {
+  $$('dialog.dialog').forEach((dialog) => {
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) closeDialog(dialog);
+    });
+    $$('[data-close]', dialog).forEach((node) => node.addEventListener('click', () => closeDialog(dialog)));
+  });
+
+  $('#form-approve').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const days = Number($('#approve-trial').value);
+    if (!Number.isInteger(days) || days < 0 || days > 365) return setFormError(form, 'Choisissez entre 0 et 365 jours.');
+    const submit = $('button[type="submit"]', form);
+    setBusy(submit, true);
+    try {
+      await adminApi(`/api/admin/restaurants/${state.target.id}/approve`, { method: 'POST', body: { trialDays: days } });
+      closeDialog($('#dlg-approve'));
+      toast('Restaurant accepté.', { type: 'success' });
+      await loadRestaurants();
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(submit, false);
+    }
+    return undefined;
+  });
+
+  $('#form-sub').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const price = Number($('#sub-price').value.replace(',', '.'));
+    const grace = Number($('#sub-grace').value);
+    const until = $('#sub-until').value;
+    if (!Number.isFinite(price) || price < 0 || price > 100000) return setFormError(form, 'Prix invalide.');
+    if (!Number.isInteger(grace) || grace < 0 || grace > 30) return setFormError(form, 'Les jours de grâce vont de 0 à 30.');
+    const body = { priceUsd: price, graceDays: grace };
+    if (until) body.paidUntil = new Date(until).toISOString();
+    const submit = $('button[type="submit"]', form);
+    setBusy(submit, true);
+    try {
+      await adminApi(`/api/admin/restaurants/${state.target.id}/subscription`, { method: 'PATCH', body });
+      closeDialog($('#dlg-sub'));
+      toast('Abonnement mis à jour.', { type: 'success' });
+      await loadRestaurants();
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(submit, false);
+    }
+    return undefined;
+  });
+
+  $('#form-paid').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const days = Number($('#paid-days').value);
+    const rawAmount = $('#paid-amount').value.trim();
+    if (!Number.isInteger(days) || days < 1 || days > 366) return setFormError(form, 'La durée va de 1 à 366 jours.');
+    const body = { days, currency: $('#paid-currency').value === 'CDF' ? 'CDF' : 'USD' };
+    if (rawAmount) {
+      const amount = normalizeMoneyInput(rawAmount);
+      if (!amount) return setFormError(form, 'Montant invalide.');
+      body.amount = amount;
+    }
+    const submit = $('button[type="submit"]', form);
+    setBusy(submit, true);
+    try {
+      await adminApi(`/api/admin/restaurants/${state.target.id}/mark-paid`, { method: 'POST', body });
+      closeDialog($('#dlg-paid'));
+      toast('Abonnement prolongé.', { type: 'success' });
+      await loadRestaurants();
+    } catch (error) {
+      setFormError(form, errorMessage(error));
+    } finally {
+      setBusy(submit, false);
+    }
+    return undefined;
+  });
+}
+
+function alertCard(item, note) {
+  return el(
+    'div',
+    { class: 'alert-card' },
+    el('div', { class: 'grow' }, el('div', { class: 'text-strong', text: item.name }), el('div', { class: 'text-xs text-muted', text: note })),
+    button('Prolonger', 'btn--secondary', async () => {
+      const full = state.restaurants.find((entry) => entry.id === item.id);
+      openPaid(full || { id: item.id, name: item.name });
+    })
+  );
+}
+
+function fillAlertList(selector, items, noteFor) {
+  const root = $(selector);
+  clear(root);
+  if (items.length === 0) root.append(el('p', { class: 'text-sm text-muted', text: 'Rien à signaler.' }));
+  items.forEach((item) => root.append(alertCard(item, noteFor(item))));
+}
+
+async function loadAlerts() {
+  try {
+    if (state.restaurants.length === 0) {
+      const list = await adminApi('/api/admin/restaurants?limit=100');
+      state.restaurants = list.restaurants;
+    }
+    const data = await adminApi('/api/admin/alerts');
+    $('#alert-pending').textContent = String(data.pendingCount);
+    $('#alert-expiring').textContent = String(data.expiring.length);
+    $('#alert-grace').textContent = String(data.grace.length);
+    $('#alert-blocked').textContent = String(data.blocked.length);
+    fillAlertList('#list-expiring', data.expiring, (item) => `Expire le ${formatDateTime(item.paidUntil)}`);
+    fillAlertList('#list-grace', data.grace, (item) => `Grâce jusqu'au ${formatDateTime(item.graceEndsAt)}`);
+    fillAlertList('#list-blocked', data.blocked, (item) => (item.blockedManually ? 'Bloqué manuellement' : `Expiré le ${formatDateTime(item.paidUntil)}`));
+    updateAlertBadge(data);
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function updateAlertBadge(data) {
+  const badge = $('#nav-alerts-badge');
+  if (!badge) return;
+  const total = data.pendingCount + data.expiring.length + data.grace.length + data.blocked.length;
+  badge.hidden = total === 0;
+  badge.textContent = String(total);
+}
+
+async function loadPayments() {
+  try {
+    const result = await adminApi('/api/admin/payments?limit=100');
+    const body = $('#payments-body');
+    clear(body);
+    const labels = { SUCCESS: ['Payé', 'badge--done'], PENDING: ['En attente', 'badge--prep'], FAILED: ['Échoué', 'badge--new'] };
+    for (const payment of result.payments) {
+      const [label, cls] = labels[payment.status] || [payment.status, 'badge--plain'];
+      body.append(
+        el(
+          'tr',
+          null,
+          el('td', { class: 'nowrap', text: formatDateTime(payment.created_at) }),
+          el('td', null, el('div', { class: 'text-strong', text: payment.restaurants ? payment.restaurants.name : '-' }), el('div', { class: 'text-xs text-muted', text: payment.restaurants ? payment.restaurants.slug : '' })),
+          el('td', { text: payment.source === 'manual' ? 'Manuel' : 'SasPay' }),
+          el('td', { class: 'nowrap', text: formatMoney(payment.amount, payment.currency) }),
+          el('td', null, el('span', { class: ['badge', cls], text: label }))
+        )
+      );
+    }
+    $('#payments-empty').hidden = result.payments.length > 0;
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+async function loadAudit() {
+  try {
+    const result = await adminApi('/api/admin/audit?limit=100');
+    const body = $('#audit-body');
+    clear(body);
+    for (const entry of result.entries) {
+      const details = Object.entries(entry.meta || {})
+        .map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`)
+        .join(', ')
+        .slice(0, 140);
+      body.append(
+        el(
+          'tr',
+          null,
+          el('td', { class: 'nowrap', text: formatDateTime(entry.created_at) }),
+          el('td', { text: entry.actor_email || 'Système' }),
+          el('td', { text: ACTION_LABELS[entry.action] || entry.action }),
+          el('td', { class: 'text-sm text-muted', text: details })
+        )
+      );
+    }
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+  }
+}
+
+function updateClock() {
+  const session = readSession();
+  const indicator = $('#session-indicator');
+  if (!session) {
+    signOut('Session administrateur expirée. Reconnectez-vous.');
+    return;
+  }
+  const minutes = Math.max(0, Math.ceil((session.exp - Date.now()) / 60000));
+  indicator.textContent = `Session : ${minutes} min`;
+  indicator.classList.toggle('is-offline', minutes <= 5);
+}
+
+function signOut(message) {
+  sessionStore.remove(SESSION_KEY);
+  clearInterval(state.clock);
+  state.restaurants = [];
+  showLogin('login', message);
+}
+
+async function startAdmin() {
+  $('#view-login').hidden = true;
+  $('#view-admin').hidden = false;
+  const saved = readSession();
+  state.email = state.email || (saved && saved.email) || null;
+  $('#admin-email').textContent = state.email || 'Administrateur';
+  $('#admin-avatar').textContent = (state.email || 'A').charAt(0).toUpperCase();
+  buildNav();
+  updateClock();
+  clearInterval(state.clock);
+  state.clock = setInterval(updateClock, 30000);
+  showView('restaurants');
+  finishLoading();
+  adminApi('/api/admin/alerts').then(updateAlertBadge).catch(() => null);
+}
+
+function setupChrome() {
+  state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [$('#admin-nav-toggle')], side: 'right' });
+  $('#admin-drawer-close').addEventListener('click', () => state.drawer.close());
+  for (const id of ['#logout-side', '#logout-drawer']) $(id).addEventListener('click', () => signOut());
+  const reload = debounce(() => loadRestaurants(), 300);
+  $('#filter-search').addEventListener('input', reload);
+  $('#filter-status').addEventListener('change', () => loadRestaurants());
+  $('#filter-state').addEventListener('change', () => loadRestaurants());
+  $('#alerts-refresh').addEventListener('click', () => loadAlerts());
+  $('#payments-reconcile').addEventListener('click', async (event) => {
+    const node = event.currentTarget;
+    setBusy(node, true);
+    try {
+      const result = await adminApi('/api/admin/payments/reconcile', { method: 'POST', body: {} });
+      toast(`${result.checked} paiement(s) vérifié(s), ${result.applied} appliqué(s).`, { type: 'success' });
+      await loadPayments();
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      setBusy(node, false);
+    }
+  });
+}
+
+function boot() {
+  registerServiceWorker();
+  hydrateIcons();
+  setupAuth();
+  setupDialogs();
+  setupChrome();
+  if (readSession()) {
+    startAdmin().catch(() => showLogin('login'));
+    return;
+  }
+  showLogin('login');
+}
+
+try {
+  boot();
+} catch (error) {
+  finishLoading();
+  $('#view-login').hidden = false;
+}

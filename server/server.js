@@ -951,9 +951,38 @@ app.get(
     const { user, member, restaurant } = req.ctx;
     res.set('Cache-Control', 'no-store').json({
       user: { id: user.id, email: user.email },
-      member: { role: member.role, displayName: member.display_name },
+      member: {
+        role: member.role,
+        displayName: member.display_name,
+        avatarUrl: (user.user_metadata && typeof user.user_metadata.avatar_url === 'string' && user.user_metadata.avatar_url) || null
+      },
       restaurant: shapeRestaurant(restaurant, member.role === 'owner')
     });
+  })
+);
+
+app.patch(
+  '/api/me',
+  staff(['owner', 'waiter', 'kitchen'], { write: true }),
+  wrap(async (req, res) => {
+    const body = z
+      .object({ displayName: txt(1, 80).optional(), avatarUrl: z.string().max(500).nullable().optional() })
+      .strict()
+      .refine((value) => Object.keys(value).length > 0)
+      .parse(req.body);
+    const { user, member, restaurant } = req.ctx;
+    if (body.avatarUrl !== undefined && !isValidImage(body.avatarUrl, restaurant.id)) throw new HttpError(400, 'Image invalide');
+    if (body.displayName !== undefined) {
+      const updated = await db.from('members').update({ display_name: body.displayName }).eq('user_id', member.user_id);
+      if (updated.error) throw updated.error;
+    }
+    if (body.avatarUrl !== undefined) {
+      const meta = await db.auth.admin.updateUserById(user.id, {
+        user_metadata: { ...(user.user_metadata || {}), avatar_url: body.avatarUrl }
+      });
+      if (meta.error) throw meta.error;
+    }
+    res.json({ ok: true });
   })
 );
 
@@ -1026,7 +1055,7 @@ app.put(
 
 app.post(
   '/api/uploads/sign',
-  staff(['owner'], { write: true }),
+  staff(['owner', 'waiter', 'kitchen'], { write: true }),
   rl.upload,
   wrap(async (req, res) => {
     const body = z.object({ contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']) }).strict().parse(req.body);
@@ -1649,7 +1678,77 @@ adminRouter.patch(
     await audit(req.admin, 'abonnement_modifie', id, update);
     res.json({ ok: true });
   })
-);adminRouter.post(
+);adminRouter.get(
+  '/restaurants/:id/members',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data, error } = await db
+      .from('members')
+      .select('user_id,role,display_name,email,active,created_at')
+      .eq('restaurant_id', id)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    res.json({
+      members: data.map((row) => ({
+        userId: row.user_id,
+        role: row.role,
+        displayName: row.display_name,
+        email: row.email,
+        active: row.active,
+        createdAt: row.created_at
+      }))
+    });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id/members/:userId',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const userId = uuidSchema.parse(req.params.userId);
+    const { data: target, error } = await db
+      .from('members')
+      .select('user_id,role,email')
+      .eq('user_id', userId)
+      .eq('restaurant_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!target) throw new HttpError(404, 'Utilisateur introuvable');
+    if (target.role === 'owner') throw new HttpError(400, 'Pour supprimer le gérant, supprimez le restaurant');
+    const removed = await db.from('members').delete().eq('user_id', userId);
+    if (removed.error) throw removed.error;
+    await db.auth.admin.deleteUser(userId);
+    await audit(req.admin, 'utilisateur_supprime', id, { email: target.email, role: target.role });
+    res.json({ ok: true });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data: restaurant, error } = await db.from('restaurants').select('id,slug,name').eq('id', id).maybeSingle();
+    if (error) throw error;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+    const members = await db.from('members').select('user_id').eq('restaurant_id', id);
+    if (members.error) throw members.error;
+    const admins = await db.from('superadmins').select('user_id');
+    if (admins.error) throw admins.error;
+    const protectedIds = new Set(admins.data.map((row) => row.user_id));
+    const userIds = members.data.map((row) => row.user_id).filter((userId) => !protectedIds.has(userId));
+    const removed = await db.from('restaurants').delete().eq('id', id);
+    if (removed.error) throw removed.error;
+    for (const userId of userIds) {
+      const result = await db.auth.admin.deleteUser(userId);
+      if (result.error) log('error', 'suppression_utilisateur_echec', { userId });
+    }
+    menuCache.delete(restaurant.slug);
+    await audit(req.admin, 'restaurant_supprime', null, { name: restaurant.name, slug: restaurant.slug, users: userIds.length });
+    res.json({ ok: true, usersDeleted: userIds.length });
+  })
+);
+
+adminRouter.post(
   '/restaurants/:id/mark-paid',
   wrap(async (req, res) => {
     const id = uuidSchema.parse(req.params.id);
@@ -1770,6 +1869,36 @@ app.get('/', pageHandler('index.html'));
 app.get('/index.html', pageHandler('index.html'));
 app.get('/app.html', pageHandler('app.html'));
 app.get('/admin.html', pageHandler('admin.html'));
+
+app.get('/vendor/supabase.js', (req, res, next) => {
+  const candidates = [
+    path.join(PUBLIC_DIR, 'vendor', 'supabase.js'),
+    path.join(__dirname, 'node_modules', '@supabase', 'supabase-js', 'dist', 'umd', 'supabase.js')
+  ];
+  for (const filePath of candidates) {
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.sendFile(filePath);
+      return;
+    }
+  }
+  next();
+});
+
+app.get('/favicon.ico', (req, res, next) => {
+  const rootFavicon = path.join(PUBLIC_DIR, 'favicon.ico');
+  if (fs.existsSync(rootFavicon)) {
+    res.sendFile(rootFavicon);
+    return;
+  }
+  const iconFavicon = path.join(PUBLIC_DIR, 'icons', 'favicon.ico');
+  if (fs.existsSync(iconFavicon)) {
+    res.sendFile(iconFavicon);
+    return;
+  }
+  next();
+});
 
 app.use(express.static(PUBLIC_DIR, { index: false, dotfiles: 'ignore', maxAge: '1h' }));
 

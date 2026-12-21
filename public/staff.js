@@ -35,6 +35,7 @@ import {
   stripParams,
   getSession,
   login,
+  loginWithGoogle,
   logout,
   registerRestaurant,
   joinTeam,
@@ -213,6 +214,20 @@ function setupAuthForms() {
     if (!$('#view-auth').hidden) switchPanel(authPanelFromHash());
   });
 
+  const googleButton = $('#google-login-btn');
+  if (googleButton) {
+    googleButton.addEventListener('click', async () => {
+      setFormError($('#login-form'), '');
+      setBusy(googleButton, true);
+      try {
+        await loginWithGoogle('/app.html');
+      } catch (error) {
+        setFormError($('#login-form'), errorMessage(error));
+        setBusy(googleButton, false);
+      }
+    });
+  }
+
   const loginForm = $('#login-form');
   loginForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -301,7 +316,8 @@ async function finishSignup(email, password, text) {
 }
 
 function buildNav() {
-  const items = state.restaurant.status === 'approved' ? NAV.filter((item) => item.roles.includes(state.role)) : [];
+  const approved = state.restaurant.status === 'approved';
+  const items = approved ? NAV.filter((item) => item.roles.includes(state.role)) : [];
   const sidebar = $('#sidebar-nav');
   const drawer = $('#drawer-nav');
   clear(sidebar);
@@ -325,6 +341,14 @@ function buildNav() {
         el('span', { text: item.label })
       )
     );
+  }
+  const mobileTabs = $('#mobile-tabs');
+  if (mobileTabs) {
+    mobileTabs.hidden = !approved;
+    $$('[data-view]', mobileTabs).forEach((tab) => {
+      const allowed = items.some((item) => item.id === tab.dataset.view);
+      tab.hidden = !allowed;
+    });
   }
 }
 
@@ -694,6 +718,11 @@ function renderOrders() {
   if (badge) {
     badge.hidden = pending === 0;
     badge.textContent = String(pending);
+  }
+  const tabBadge = $('#tab-badge-orders');
+  if (tabBadge) {
+    tabBadge.hidden = pending === 0;
+    tabBadge.textContent = String(pending);
   }
   document.title = pending > 0 ? `(${pending}) ${BASE_TITLE}` : BASE_TITLE;
 }
@@ -1577,8 +1606,12 @@ function updateSoundButton() {
 }
 
 function setupChrome() {
-  state.drawer = createDrawer({ panel: $('#app-drawer'), overlay: $('#app-overlay'), openers: [$('#app-nav-toggle')], side: 'right' });
+  const openers = [$('#app-nav-toggle'), $('#mobile-tabs-more')].filter(Boolean);
+  state.drawer = createDrawer({ panel: $('#app-drawer'), overlay: $('#app-overlay'), openers, side: 'bottom' });
   $('#app-drawer-close').addEventListener('click', () => state.drawer.close());
+  $$('#mobile-tabs [data-view]').forEach((tab) => {
+    tab.addEventListener('click', () => showView(tab.dataset.view));
+  });
   $('#sound-toggle').addEventListener('click', () => {
     state.soundOn = !state.soundOn;
     store.set(SOUND_KEY, state.soundOn);

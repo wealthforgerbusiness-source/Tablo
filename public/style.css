@@ -3465,7 +3465,6 @@ dialog.dialog--wide {
     opacity: 1;
   }
 }
-
 @media print {
   body {
     background: #fff;
@@ -3499,18 +3498,50 @@ dialog.dialog--wide {
     animation: none;
   }
 }
+
 .app .nav-toggle {
   display: none !important;
+}
+
+body,
+.app {
+  background: linear-gradient(165deg, #d40a1c 0%, #b80817 55%, #8f0511 100%) !important;
+  background-attachment: fixed;
+}
+
+.topbar {
+  background: rgba(154, 6, 19, 0.94) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16) !important;
+  color: #fff !important;
+  gap: 10px !important;
+}
+
+.topbar__title {
+  color: #fff !important;
+  font-size: 1.05rem !important;
+  min-width: 0;
+}
+
+.topbar .btn--ghost {
+  color: #fff !important;
+}
+
+.topbar .btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
 }
 
 .topbar__brand {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  padding: 2px;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .topbar__mobile-logout {
   display: inline-flex;
+  flex-shrink: 0;
 }
 
 @media (min-width: 1024px) {
@@ -3518,6 +3549,169 @@ dialog.dialog--wide {
   .topbar__mobile-logout {
     display: none !important;
   }
+}
+
+.live {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  font-size: 0.74rem !important;
+  padding: 5px 10px !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  color: #fff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+}
+
+.live::before {
+  background: #4ade80 !important;
+}
+
+.live.is-offline {
+  background: #fff !important;
+  color: #b80817 !important;
+}
+
+.live.is-offline::before {
+  background: #d40a1c !important;
+}
+
+.app__main h1,
+.page-head h1,
+.page-head .text-muted,
+.page-head p {
+  color: #fff !important;
+}
+
+.page-head .text-muted,
+.page-head p {
+  opacity: 0.86;
+}
+
+@media (min-width: 1024px) {
+  .sidebar {
+    background: #8f0511 !important;
+    border-right: 1px solid rgba(255, 255, 255, 0.14) !important;
+    color: #fff !important;
+  }
+
+  .sidebar .brand {
+    color: #fff !important;
+  }
+
+  .sidebar .user-chip {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #fff !important;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+  }
+
+  .sidebar .text-muted,
+  .sidebar .text-xs {
+    color: rgba(255, 255, 255, 0.8) !important;
+  }
+
+  .sidebar .nav-link {
+    color: rgba(255, 255, 255, 0.88) !important;
+  }
+
+  .sidebar .nav-link:hover {
+    background: rgba(255, 255, 255, 0.14) !important;
+    color: #fff !important;
+  }
+
+  .sidebar .nav-link.is-active {
+    background: #fff !important;
+    color: #b80817 !important;
+    font-weight: 700 !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  }
+
+  .sidebar .btn--ghost {
+    color: #fff !important;
+  }
+}
+
+.card,
+.order-card,
+.table-tile,
+.stat,
+.empty,
+.table-wrap,
+.notice,
+.hint-card,
+.dialog__body,
+.auth__card {
+  background: #fff !important;
+  color: var(--ink) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 12px 30px rgba(70, 0, 8, 0.22) !important;
+}
+
+.auth__card {
+  padding: 28px 24px !important;
+  border-radius: var(--radius-xl) !important;
+}
+
+.auth__main {
+  background: linear-gradient(165deg, #d40a1c 0%, #b80817 55%, #8f0511 100%) !important;
+}
+
+.empty__icon {
+  background: var(--brand-soft) !important;
+  color: var(--brand) !important;
+}
+
+.board__head {
+  color: #fff !important;
+}
+
+.board__head .count {
+  background: #fff !important;
+  color: #b80817 !important;
+}
+
+.segmented {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  width: 100% !important;
+  padding: 4px !important;
+  gap: 4px !important;
+  background: rgba(255, 255, 255, 0.18) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+}
+
+.segmented button {
+  padding: 9px 4px !important;
+  font-size: 0.78rem !important;
+  color: rgba(255, 255, 255, 0.92) !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+}
+
+.segmented button .count {
+  margin-left: 4px !important;
+  padding: 1px 6px !important;
+  font-size: 0.7rem !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #fff !important;
+}
+
+.segmented button.is-active {
+  background: #fff !important;
+  color: #b80817 !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+}
+
+.segmented button.is-active .count {
+  background: #d40a1c !important;
+  color: #fff !important;
+}
+
+.toolbar .input,
+.toolbar .select {
+  background: #fff !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
+  box-shadow: 0 6px 16px rgba(70, 0, 8, 0.14) !important;
 }
 
 .mobile-tabs {
@@ -3529,12 +3723,12 @@ dialog.dialog--wide {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch;
-  padding: 6px max(8px, var(--safe-right)) calc(6px + var(--safe-bottom)) max(8px, var(--safe-left));
-  background: rgba(255, 255, 255, 0.92);
+  padding: 6px max(6px, var(--safe-right)) calc(6px + var(--safe-bottom)) max(6px, var(--safe-left));
+  background: rgba(143, 5, 17, 0.96);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
-  border-top: 1px solid rgba(20, 22, 26, 0.08);
-  box-shadow: 0 -8px 28px rgba(20, 22, 26, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.24);
 }
 
 .mobile-tabs--4 {
@@ -3549,16 +3743,16 @@ dialog.dialog--wide {
   justify-content: center;
   gap: 3px;
   min-height: 54px;
-  padding: 6px 4px;
+  padding: 5px 2px;
   border: 0;
   border-radius: 14px;
   background: transparent;
-  color: var(--muted);
+  color: rgba(255, 255, 255, 0.72);
   font: inherit;
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 600;
   line-height: 1.1;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
@@ -3569,13 +3763,11 @@ dialog.dialog--wide {
 .mobile-tabs__item::before {
   content: '';
   position: absolute;
-  top: 4px;
-  width: 44px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--brand-soft);
+  inset: 4px 3px;
+  border-radius: 12px;
+  background: #fff;
   opacity: 0;
-  transform: scale(0.7);
+  transform: scale(0.8);
   transition: opacity 0.22s var(--ease), transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
   z-index: 0;
 }
@@ -3595,8 +3787,6 @@ dialog.dialog--wide {
 
 .mobile-tabs__label {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -3605,7 +3795,7 @@ dialog.dialog--wide {
 }
 
 .mobile-tabs__item.is-active {
-  color: var(--brand);
+  color: #b80817;
   font-weight: 700;
 }
 
@@ -3620,20 +3810,20 @@ dialog.dialog--wide {
 
 .mobile-tabs__badge {
   position: absolute;
-  top: 3px;
+  top: 2px;
   right: calc(50% - 20px);
   z-index: 2;
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--brand);
-  color: #fff;
+  background: #fff;
+  color: #b80817;
   font-size: 0.64rem;
-  font-weight: 700;
+  font-weight: 800;
   line-height: 18px;
   text-align: center;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.24);
   animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -3645,11 +3835,63 @@ dialog.dialog--wide {
 
 @media (max-width: 1023px) {
   .app__main {
-    padding-bottom: calc(92px + var(--safe-bottom));
+    padding-bottom: calc(96px + var(--safe-bottom));
   }
 
   .toasts {
-    bottom: calc(84px + var(--safe-bottom));
+    bottom: calc(86px + var(--safe-bottom));
+  }
+}
+
+@media (max-width: 767px) {
+  .table-wrap {
+    overflow: visible !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .data-table,
+  .data-table tbody,
+  .data-table tr,
+  .data-table td {
+    display: block !important;
+    width: 100% !important;
+  }
+
+  .data-table thead {
+    display: none !important;
+  }
+
+  .data-table tbody {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  .data-table tr {
+    background: #fff !important;
+    border-radius: var(--radius-lg) !important;
+    padding: 14px !important;
+    box-shadow: 0 10px 26px rgba(70, 0, 8, 0.2) !important;
+  }
+
+  .data-table td {
+    padding: 6px 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+  }
+
+  .data-table td .cluster {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+    margin-top: 8px !important;
+  }
+
+  .data-table td .cluster .btn {
+    width: 100% !important;
+    justify-content: center !important;
   }
 }
 
@@ -3695,7 +3937,7 @@ dialog.dialog--wide {
 .mobile-tabs__item,
 .input-group__action,
 .order-card,
-.table-card,
+.table-tile,
 .auth__switch button {
   -webkit-tap-highlight-color: transparent;
 }
@@ -3710,7 +3952,7 @@ dialog.dialog--wide {
 .drawer__link,
 .auth__switch button,
 .order-card,
-.table-card,
+.table-tile,
 .stat,
 .card {
   transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease);
@@ -3723,12 +3965,8 @@ dialog.dialog--wide {
 }
 
 .order-card:active,
-.table-card:active {
+.table-tile:active {
   transform: scale(0.985);
-}
-
-.auth__card {
-  transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
 }
 
 .auth__card [data-panel]:not([hidden]) .auth__title {
@@ -3781,12 +4019,6 @@ dialog.dialog--wide {
   transform: translateY(-1px);
 }
 
-.input,
-.select,
-.textarea {
-  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease), transform 0.18s var(--ease);
-}
-
 dialog.dialog[open] {
   animation: dialog-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -3809,6 +4041,11 @@ dialog.dialog[open] {
 }
 
 @media print {
+  body,
+  .app {
+    background: #fff !important;
+  }
+
   .mobile-tabs,
   .topbar__mobile-logout {
     display: none !important;

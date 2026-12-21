@@ -32,6 +32,7 @@ const SUPABASE_ANON_KEY = requireEnv('SUPABASE_ANON_KEY');
 const SUPABASE_SERVICE_ROLE_KEY = requireEnv('SUPABASE_SERVICE_ROLE_KEY');
 const ADMIN_SESSION_SECRET = requireEnv('ADMIN_SESSION_SECRET', 16);
 const TOTP_ENCRYPTION_KEY = requireEnv('TOTP_ENCRYPTION_KEY', 16);
+const ADMIN_REQUIRE_TOTP = String(env.ADMIN_REQUIRE_TOTP || 'false').trim().toLowerCase() === 'true';
 const SUPERADMIN_EMAILS = new Set(
   requireEnv('SUPERADMIN_EMAILS')
     .split(',')
@@ -711,7 +712,11 @@ const menuJson = express.json({ limit: '420kb', strict: true });
 app.use('/api', (req, res, next) => (req.path === '/menu' ? menuJson : smallJson)(req, res, next));
 
 app.get('/api/config', (req, res) => {
-  res.set('Cache-Control', 'public, max-age=300').json({ supabaseUrl: SUPABASE_URL, supabaseAnonKey: SUPABASE_ANON_KEY });
+  res.set('Cache-Control', 'public, max-age=300').json({
+    supabaseUrl: SUPABASE_URL,
+    supabaseAnonKey: SUPABASE_ANON_KEY,
+    adminRequireTotp: ADMIN_REQUIRE_TOTP
+  });
 });
 
 app.get(
@@ -1427,6 +1432,7 @@ adminRouter.post(
 adminRouter.post(
   '/login',
   rl.admin,
+  rl.loginEmail,
   wrap(async (req, res) => {
     const body = loginSchema.parse(req.body);
     const failure = new HttpError(401, 'E-mail ou mot de passe incorrect');
@@ -1443,6 +1449,16 @@ adminRouter.post(
       const inserted = await db.from('superadmins').insert({ user_id: user.id, email: body.email }).select('user_id,totp_secret,totp_enabled').single();
       if (inserted.error) throw inserted.error;
       admin = inserted.data;
+    }
+    if (!ADMIN_REQUIRE_TOTP) {
+      await audit({ id: user.id, email: body.email }, 'admin_connecte', null, { mfa: false });
+      res.set('Cache-Control', 'no-store').json({
+        step: 'done',
+        accessToken: data.session.access_token,
+        adminSession: signToken({ sub: user.id, email: body.email, purpose: 'admin' }, 1800),
+        expiresIn: 1800
+      });
+      return;
     }
     const challenge = newToken();
     pendingAdmin.set(challenge, {
@@ -1497,7 +1513,7 @@ adminRouter.post(
     adminFailures.delete(pending.userId);
     pendingAdmin.delete(body.challenge);
     if (!admin.totp_enabled) await db.from('superadmins').update({ totp_enabled: true }).eq('user_id', pending.userId);
-    await audit({ id: pending.userId, email: pending.email }, 'admin_connecte', null, {});
+    await audit({ id: pending.userId, email: pending.email }, 'admin_connecte', null, { mfa: true });
     res.set('Cache-Control', 'no-store').json({
       accessToken: pending.accessToken,
       adminSession: signToken({ sub: pending.userId, email: pending.email, purpose: 'admin' }, 1800),

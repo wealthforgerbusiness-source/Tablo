@@ -357,12 +357,12 @@ function restaurantRow(restaurant) {
   return el(
     'tr',
     { dataset: { id: restaurant.id } },
-    el('td', null, el('div', { class: 'text-strong', text: restaurant.name }), el('div', { class: 'text-xs text-muted', text: `${restaurant.slug} · inscrit le ${formatDate(restaurant.createdAt)}` })),
-    el('td', null, el('div', { text: restaurant.ownerName || '-' }), el('div', { class: 'text-xs text-muted', text: restaurant.ownerEmail || '' })),
-    el('td', null, el('span', { class: `badge badge--${restaurant.status === 'approved' ? 'active' : restaurant.status}`, text: STATUS_LABELS[restaurant.status] || restaurant.status })),
-    el('td', null, subscription),
-    el('td', { class: 'nowrap', text: formatMoney(restaurant.priceUsd, 'USD') }),
-    el('td', null, el('div', { class: 'cluster' }, actions))
+    el('td', { dataset: { label: 'Restaurant' } }, el('div', { class: 'text-strong', text: restaurant.name }), el('div', { class: 'text-xs text-muted', text: `${restaurant.slug} · inscrit le ${formatDate(restaurant.createdAt)}` })),
+    el('td', { dataset: { label: 'Gérant' } }, el('div', { text: restaurant.ownerName || '-' }), el('div', { class: 'text-xs text-muted', text: restaurant.ownerEmail || '' })),
+    el('td', { dataset: { label: 'Statut' } }, el('span', { class: `badge badge--${restaurant.status === 'approved' ? 'active' : restaurant.status}`, text: STATUS_LABELS[restaurant.status] || restaurant.status })),
+    el('td', { dataset: { label: 'Abonnement' } }, subscription),
+    el('td', { class: 'nowrap', dataset: { label: 'Prix' }, text: formatMoney(restaurant.priceUsd, 'USD') }),
+    el('td', { dataset: { label: 'Actions' } }, el('div', { class: 'cluster' }, actions))
   );
 }
 
@@ -386,10 +386,26 @@ async function loadRestaurants() {
   }
 }
 
+function updateApproveHint() {
+  const hint = $('#approve-cdf-hint');
+  const priceInput = $('#approve-price');
+  if (!hint || !priceInput) return;
+  const raw = priceInput.value.trim().replace(',', '.');
+  const value = Number(raw);
+  if (!raw || !Number.isFinite(value) || value < 0) {
+    hint.textContent = '';
+    return;
+  }
+  hint.textContent = 'Converti et encaissé automatiquement en CDF lors du paiement SasPay.';
+}
+
 function openApprove(restaurant) {
   state.target = restaurant;
   $('#dlg-approve-text').textContent = `${restaurant.name} (${restaurant.ownerEmail || 'gérant inconnu'}) sera visible et pourra commencer à utiliser Tablo.`;
-  $('#approve-trial').value = '7';
+  const priceInput = $('#approve-price');
+  if (priceInput) priceInput.value = restaurant.priceUsd > 0 ? String(restaurant.priceUsd) : '10';
+  $('#approve-trial').value = '30';
+  updateApproveHint();
   setFormError($('#form-approve'), '');
   openDialog($('#dlg-approve'));
 }
@@ -465,15 +481,24 @@ function setupDialogs() {
     $$('[data-close]', dialog).forEach((node) => node.addEventListener('click', () => closeDialog(dialog)));
   });
 
+  const approvePrice = $('#approve-price');
+  if (approvePrice) approvePrice.addEventListener('input', updateApproveHint);
+
   $('#form-approve').addEventListener('submit', async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
     const days = Number($('#approve-trial').value);
     if (!Number.isInteger(days) || days < 0 || days > 365) return setFormError(form, 'Choisissez entre 0 et 365 jours.');
+    const body = { trialDays: days };
+    if (approvePrice) {
+      const priceUsd = Number(approvePrice.value.trim().replace(',', '.'));
+      if (!Number.isFinite(priceUsd) || priceUsd < 0 || priceUsd > 100000) return setFormError(form, 'Prix mensuel invalide.');
+      body.priceUsd = Math.round(priceUsd * 100) / 100;
+    }
     const submit = $('button[type="submit"]', form);
     setBusy(submit, true);
     try {
-      await adminApi(`/api/admin/restaurants/${state.target.id}/approve`, { method: 'POST', body: { trialDays: days } });
+      await adminApi(`/api/admin/restaurants/${state.target.id}/approve`, { method: 'POST', body });
       closeDialog($('#dlg-approve'));
       toast('Restaurant accepté.', { type: 'success' });
       await loadRestaurants();
@@ -578,11 +603,13 @@ async function loadAlerts() {
 }
 
 function updateAlertBadge(data) {
-  const badge = $('#nav-alerts-badge');
-  if (!badge) return;
   const total = data.pendingCount + data.expiring.length + data.grace.length + data.blocked.length;
-  badge.hidden = total === 0;
-  badge.textContent = String(total);
+  for (const id of ['#nav-alerts-badge', '#mobile-alerts-badge']) {
+    const badge = $(id);
+    if (!badge) continue;
+    badge.hidden = total === 0;
+    badge.textContent = String(total);
+  }
 }
 
 async function loadPayments() {
@@ -597,11 +624,11 @@ async function loadPayments() {
         el(
           'tr',
           null,
-          el('td', { class: 'nowrap', text: formatDateTime(payment.created_at) }),
-          el('td', null, el('div', { class: 'text-strong', text: payment.restaurants ? payment.restaurants.name : '-' }), el('div', { class: 'text-xs text-muted', text: payment.restaurants ? payment.restaurants.slug : '' })),
-          el('td', { text: payment.source === 'manual' ? 'Manuel' : 'SasPay' }),
-          el('td', { class: 'nowrap', text: formatMoney(payment.amount, payment.currency) }),
-          el('td', null, el('span', { class: ['badge', cls], text: label }))
+          el('td', { class: 'nowrap', dataset: { label: 'Date' }, text: formatDateTime(payment.created_at) }),
+          el('td', { dataset: { label: 'Restaurant' } }, el('div', { class: 'text-strong', text: payment.restaurants ? payment.restaurants.name : '-' }), el('div', { class: 'text-xs text-muted', text: payment.restaurants ? payment.restaurants.slug : '' })),
+          el('td', { dataset: { label: 'Source' }, text: payment.source === 'manual' ? 'Manuel' : 'SasPay' }),
+          el('td', { class: 'nowrap', dataset: { label: 'Montant' }, text: formatMoney(payment.amount, payment.currency) }),
+          el('td', { dataset: { label: 'Statut' } }, el('span', { class: ['badge', cls], text: label }))
         )
       );
     }
@@ -625,10 +652,10 @@ async function loadAudit() {
         el(
           'tr',
           null,
-          el('td', { class: 'nowrap', text: formatDateTime(entry.created_at) }),
-          el('td', { text: entry.actor_email || 'Système' }),
-          el('td', { text: ACTION_LABELS[entry.action] || entry.action }),
-          el('td', { class: 'text-sm text-muted', text: details })
+          el('td', { class: 'nowrap', dataset: { label: 'Date' }, text: formatDateTime(entry.created_at) }),
+          el('td', { dataset: { label: 'Acteur' }, text: entry.actor_email || 'Système' }),
+          el('td', { dataset: { label: 'Action' }, text: ACTION_LABELS[entry.action] || entry.action }),
+          el('td', { class: 'text-sm text-muted', dataset: { label: 'Détails' }, text: details })
         )
       );
     }
@@ -645,7 +672,7 @@ function updateClock() {
     return;
   }
   const minutes = Math.max(0, Math.ceil((session.exp - Date.now()) / 60000));
-  indicator.textContent = `Session : ${minutes} min`;
+  indicator.textContent = window.innerWidth < 640 ? `${minutes} min` : `Session : ${minutes} min`;
   indicator.classList.toggle('is-offline', minutes <= 5);
 }
 
@@ -673,14 +700,20 @@ async function startAdmin() {
 }
 
 function setupChrome() {
-  state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [$('#admin-nav-toggle')], side: 'bottom' });
-  $('#admin-drawer-close').addEventListener('click', () => state.drawer.close());
+  const toggle = $('#admin-nav-toggle');
+  if (toggle) {
+    state.drawer = createDrawer({ panel: $('#admin-drawer'), overlay: $('#admin-overlay'), openers: [toggle], side: 'bottom' });
+  }
+  $('#admin-drawer-close').addEventListener('click', () => { if (state.drawer) state.drawer.close(); });
   for (const id of ['#logout-side', '#logout-drawer', '#logout-top']) {
     const node = $(id);
     if (node) node.addEventListener('click', () => signOut());
   }
   $$('#mobile-tabs [data-view]').forEach((tab) => {
     tab.addEventListener('click', () => showView(tab.dataset.view));
+  });
+  window.addEventListener('resize', () => {
+    if (readSession()) updateClock();
   });
   const reload = debounce(() => loadRestaurants(), 300);
   $('#filter-search').addEventListener('input', reload);

@@ -3499,3 +3499,318 @@ dialog.dialog--wide {
     animation: none;
   }
 }
+.app .nav-toggle {
+  display: none !important;
+}
+
+.topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.topbar__mobile-logout {
+  display: inline-flex;
+}
+
+@media (min-width: 1024px) {
+  .topbar__brand,
+  .topbar__mobile-logout {
+    display: none !important;
+  }
+}
+
+.mobile-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  padding: 6px max(8px, var(--safe-right)) calc(6px + var(--safe-bottom)) max(8px, var(--safe-left));
+  background: rgba(255, 255, 255, 0.92);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: 1px solid rgba(20, 22, 26, 0.08);
+  box-shadow: 0 -8px 28px rgba(20, 22, 26, 0.08);
+}
+
+.mobile-tabs--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mobile-tabs__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.2s var(--ease), transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s var(--ease);
+}
+
+.mobile-tabs__item::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  width: 44px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  opacity: 0;
+  transform: scale(0.7);
+  transition: opacity 0.22s var(--ease), transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+  z-index: 0;
+}
+
+.mobile-tabs__icon,
+.mobile-tabs__label {
+  position: relative;
+  z-index: 1;
+}
+
+.mobile-tabs__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mobile-tabs__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-tabs__item:active {
+  transform: scale(0.92);
+}
+
+.mobile-tabs__item.is-active {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.mobile-tabs__item.is-active::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.mobile-tabs__item.is-active .mobile-tabs__icon {
+  transform: translateY(-1px) scale(1.06);
+}
+
+.mobile-tabs__badge {
+  position: absolute;
+  top: 3px;
+  right: calc(50% - 20px);
+  z-index: 2;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fff;
+  animation: pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (min-width: 1024px) {
+  .mobile-tabs {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1023px) {
+  .app__main {
+    padding-bottom: calc(92px + var(--safe-bottom));
+  }
+
+  .toasts {
+    bottom: calc(84px + var(--safe-bottom));
+  }
+}
+
+.btn--google {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-sm);
+  gap: 10px;
+}
+
+.btn--google:hover:not(:disabled) {
+  background: var(--bg);
+  border-color: #b9bfca;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow);
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.btn,
+.nav-link,
+.drawer__link,
+.segmented button,
+.mobile-tabs__item,
+.input-group__action,
+.order-card,
+.table-card,
+.auth__switch button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:active:not(:disabled),
+.segmented button:active,
+.input-group__action:active {
+  transform: scale(0.96);
+}
+
+.nav-link,
+.drawer__link,
+.auth__switch button,
+.order-card,
+.table-card,
+.stat,
+.card {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s var(--ease), background-color 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease);
+}
+
+.nav-link:active,
+.drawer__link:active,
+.auth__switch button:active {
+  transform: scale(0.97);
+}
+
+.order-card:active,
+.table-card:active {
+  transform: scale(0.985);
+}
+
+.auth__card {
+  transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+}
+
+.auth__card [data-panel]:not([hidden]) .auth__title {
+  animation: fade-up 0.36s var(--ease-out) both;
+}
+
+.auth__card [data-panel]:not([hidden]) .auth__sub {
+  animation: fade-up 0.38s var(--ease-out) both 0.04s;
+}
+
+.auth__card [data-panel]:not([hidden]) .btn--google,
+.auth__card [data-panel]:not([hidden]) .auth-divider {
+  animation: fade-up 0.4s var(--ease-out) both 0.07s;
+}
+
+.auth__card [data-panel]:not([hidden]) .field {
+  animation: fade-up 0.42s var(--ease-out) both;
+}
+
+.auth__card [data-panel]:not([hidden]) .field:nth-child(1) {
+  animation-delay: 0.08s;
+}
+
+.auth__card [data-panel]:not([hidden]) .field:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.auth__card [data-panel]:not([hidden]) .field:nth-child(3) {
+  animation-delay: 0.16s;
+}
+
+.auth__card [data-panel]:not([hidden]) .field:nth-child(4) {
+  animation-delay: 0.2s;
+}
+
+.auth__card [data-panel]:not([hidden]) .field:nth-child(5) {
+  animation-delay: 0.24s;
+}
+
+.auth__card [data-panel]:not([hidden]) button[type='submit'] {
+  animation: fade-up 0.44s var(--ease-out) both 0.18s;
+}
+
+.auth__card [data-panel]:not([hidden]) .auth__switch {
+  animation: fade-in 0.45s var(--ease-out) both 0.22s;
+}
+
+.auth__card .input:focus,
+.auth__card .select:focus {
+  transform: translateY(-1px);
+}
+
+.input,
+.select,
+.textarea {
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease), transform 0.18s var(--ease);
+}
+
+dialog.dialog[open] {
+  animation: dialog-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-tabs__item,
+  .mobile-tabs__item::before,
+  .mobile-tabs__icon,
+  .mobile-tabs__badge,
+  .auth__card [data-panel] .auth__title,
+  .auth__card [data-panel] .auth__sub,
+  .auth__card [data-panel] .btn--google,
+  .auth__card [data-panel] .auth-divider,
+  .auth__card [data-panel] .field,
+  .auth__card [data-panel] button[type='submit'],
+  .auth__card [data-panel] .auth__switch {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .mobile-tabs,
+  .topbar__mobile-logout {
+    display: none !important;
+  }
+}

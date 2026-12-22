@@ -177,7 +177,6 @@ const joinSchema = z
     name: txt(1, 80)
   })
   .strict();
-
 const menuSchema = z
   .object({
     currency: currencySchema,
@@ -408,7 +407,7 @@ async function reconcileRow(row) {
     await db.from('payments').update({ applied: false, status: 'PENDING', saspay_payment_id: null }).eq('id', row.id);
     throw extension.error;
   }
-  await audit(null, 'abonnement_paye', row.restaurant_id, { paymentId: row.id, currency: row.currency });
+  await audit(null, 'abonnement_paye', claimed.restaurant_id, { paymentId: row.id, currency: row.currency });
   return { result: 'applied', transactionId };
 }
 
@@ -501,7 +500,7 @@ const staff = (roles, options = {}) =>
     const user = await authenticate(req);
     const { data: member, error } = await db
       .from('members')
-      .select('id,restaurant_id,user_id,role,display_name,active')
+      .select('id,restaurant_id,user_id,role,display_name,avatar_url,active')
       .eq('user_id', user.id)
       .maybeSingle();
     if (error) throw error;
@@ -546,7 +545,7 @@ const rl = {
   register: limiter(3600000, 5),
   login: limiter(900000, 10),
   loginEmail: limiter(900000, 8, {
-    keyGenerator: (req) => `e:${String((req.body && req.body.email) || '').toLowerCase().slice(0, 254)}`
+    keyGenerator: (req) => `e:${req.ip || 'noip'}:${String((req.body && req.body.email) || '').toLowerCase().slice(0, 254)}`
   }),
   join: limiter(3600000, 10),
   admin: limiter(900000, 10),
@@ -696,7 +695,6 @@ app.post(
     res.status(200).json({ received: true });
   })
 );
-
 app.use(
   '/api',
   cors({
@@ -952,8 +950,51 @@ app.get(
     const { user, member, restaurant } = req.ctx;
     res.set('Cache-Control', 'no-store').json({
       user: { id: user.id, email: user.email },
-      member: { role: member.role, displayName: member.display_name },
+      member: {
+        role: member.role,
+        displayName: member.display_name,
+        avatarUrl: member.avatar_url || null
+      },
       restaurant: shapeRestaurant(restaurant, member.role === 'owner')
+    });
+  })
+);
+
+const mePatchSchema = z
+  .object({
+    displayName: txt(1, 80).optional(),
+    avatarUrl: z.string().max(500).nullable().optional()
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0);
+
+app.patch(
+  '/api/me',
+  staff(['owner', 'waiter', 'kitchen']),
+  smallJson,
+  wrap(async (req, res) => {
+    const body = mePatchSchema.parse(req.body);
+    const { member, restaurant } = req.ctx;
+    const patch = {};
+    if (body.displayName !== undefined) patch.display_name = body.displayName;
+    if (body.avatarUrl !== undefined) {
+      if (!isValidImage(body.avatarUrl, restaurant.id)) throw new HttpError(400, 'Image invalide');
+      patch.avatar_url = body.avatarUrl;
+    }
+    const { data, error } = await db
+      .from('members')
+      .update(patch)
+      .eq('id', member.id)
+      .eq('restaurant_id', restaurant.id)
+      .select('role,display_name,avatar_url')
+      .single();
+    if (error) throw error;
+    res.set('Cache-Control', 'no-store').json({
+      member: {
+        role: data.role,
+        displayName: data.display_name,
+        avatarUrl: data.avatar_url || null
+      }
     });
   })
 );
@@ -1395,7 +1436,6 @@ app.post(
     res.set('Cache-Control', 'no-store').json({ restaurant: shapeRestaurant(data, true) });
   })
 );
-
 app.get(
   '/api/sales',
   staff(['owner']),
@@ -1828,6 +1868,119 @@ adminRouter.get(
   })
 );
 
+adminRouter.get(
+  '/restaurants/:id/members',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data: restaurant, error: restError } = await db
+      .from('restaurants')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+    if (restError) throw restError;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+    const { data: members, error } = await db
+   .from('members')
+      .select('user_id,role,display_name,email,active,created_at')
+      .eq('restaurant_id', id)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+    res.json({ members: members || [] });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id/members/:userId',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const userId = uuidSchema.parse(req.params.userId);
+    const { data: target, error } = await db
+      .from('members')
+      .select('user_id,role')
+      .eq('user_id', userId)
+      .eq('restaurant_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!target) throw new HttpError(404, 'Membre introuvable');
+    if (target.role === 'owner') {
+      throw new HttpError(400, 'Le gérant ne peut pas être supprimé individuellement. Supprimez le restaurant entier.');
+    }
+    const removed = await db.from('members').delete().eq('user_id', userId).eq('restaurant_id', id);
+    if (removed.error) throw removed.error;
+    const authRemoved = await db.auth.admin.deleteUser(userId);
+    if (authRemoved.error) {
+      log('error', 'admin_delete_member_auth_echec', { restaurantId: id, userId, code: authRemoved.error.status });
+      throw new HttpError(502, 'Membre retiré du restaurant, mais la suppression du compte Auth Supabase a échoué');
+    }
+    await audit(req.admin, 'membre_supprime', id, { userId });
+    res.json({ ok: true });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data: restaurant, error: restError } = await db
+      .from('restaurants')
+      .select('id,name,slug')
+      .eq('id', id)
+      .maybeSingle();
+    if (restError) throw restError;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+    const { data: members, error: membersError } = await db
+      .from('members')
+      .select('user_id')
+      .eq('restaurant_id', id);
+    if (membersError) throw membersError;
+    const userIds = (members || []).map((m) => m.user_id).filter(Boolean);
+    const deleted = await db.from('restaurants').delete().eq('id', id);
+    if (deleted.error) throw deleted.error;
+    menuCache.delete(restaurant.slug);
+    let usersDeleted = 0;
+    const userErrors = [];
+    for (const userId of userIds) {
+      const authRemoved = await db.auth.admin.deleteUser(userId);
+      if (authRemoved.error) {
+        userErrors.push({ userId, status: authRemoved.error.status || null });
+        log('error', 'admin_delete_restaurant_user_echec', { restaurantId: id, userId, code: authRemoved.error.status });
+      } else {
+        usersDeleted += 1;
+      }
+    }
+    await audit(req.admin, 'restaurant_supprime', null, {
+      deletedRestaurantId: id,
+      name: restaurant.name,
+      slug: restaurant.slug,
+      usersDeleted,
+      userErrorsCount: userErrors.length
+    });
+    res.json({ ok: true, usersDeleted, userErrorsCount: userErrors.length });
+  })
+);
+
+adminRouter.post(
+  '/restaurants/:id/members/:userId/password',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const userId = uuidSchema.parse(req.params.userId);
+    const body = z.object({ password: passwordSchema }).strict().parse(req.body);
+    const { data: target, error } = await db
+      .from('members')
+      .select('user_id,email')
+      .eq('user_id', userId)
+      .eq('restaurant_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!target) throw new HttpError(404, 'Membre introuvable');
+    if (SUPERADMIN_EMAILS.has(String(target.email).toLowerCase())) throw new HttpError(403, 'Action non autorisée');
+    const updated = await db.auth.admin.updateUserById(userId, { password: body.password });
+    if (updated.error) throw new HttpError(502, 'Impossible de modifier le mot de passe');
+    await audit(req.admin, 'mot_de_passe_reinitialise', id, { userId });
+    res.json({ ok: true });
+  })
+);
+
 app.use('/api/admin', adminRouter);
 
 app.use('/api', (req, res) => {
@@ -1898,128 +2051,3 @@ process.on('SIGTERM', () => {
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 10000).unref();
 });
-adminRouter.get(
-  '/restaurants/:id/members',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const { data: restaurant, error: restError } = await db
-      .from('restaurants')
-      .select('id')
-      .eq('id', id)
-      .maybeSingle();
-    if (restError) throw restError;
-    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
-
-    const { data: members, error } = await db
-      .from('members')
-      .select('user_id,role,display_name,email,active,created_at')
-      .eq('restaurant_id', id)
-      .order('created_at', { ascending: true });
-    if (error) throw error;
-
-    res.json({ members: members || [] });
-  })
-);
-
-adminRouter.delete(
-  '/restaurants/:id/members/:userId',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const userId = uuidSchema.parse(req.params.userId);
-
-    const { data: target, error } = await db
-      .from('members')
-      .select('user_id,role')
-      .eq('user_id', userId)
-      .eq('restaurant_id', id)
-      .maybeSingle();
-    if (error) throw error;
-    if (!target) throw new HttpError(404, 'Membre introuvable');
-    if (target.role === 'owner') {
-      throw new HttpError(400, 'Le gérant ne peut pas être supprimé individuellement. Supprimez le restaurant entier.');
-    }
-
-    const removed = await db.from('members').delete().eq('user_id', userId).eq('restaurant_id', id);
-    if (removed.error) throw removed.error;
-
-    const authRemoved = await db.auth.admin.deleteUser(userId);
-    if (authRemoved.error) {
-      log('error', 'admin_delete_member_auth_echec', { restaurantId: id, userId, code: authRemoved.error.status });
-      throw new HttpError(502, 'Membre retiré du restaurant, mais la suppression du compte Auth Supabase a échoué');
-    }
-
-    await audit(req.admin, 'membre_supprime', id, { userId });
-    res.json({ ok: true });
-  })
-);
-
-adminRouter.delete(
-  '/restaurants/:id',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-
-    const { data: restaurant, error: restError } = await db
-      .from('restaurants')
-      .select('id,name,slug')
-      .eq('id', id)
-      .maybeSingle();
-    if (restError) throw restError;
-    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
-
-    const { data: members, error: membersError } = await db
-      .from('members')
-      .select('user_id')
-      .eq('restaurant_id', id);
-    if (membersError) throw membersError;
-    const userIds = (members || []).map((m) => m.user_id).filter(Boolean);
-
-    const deleted = await db.from('restaurants').delete().eq('id', id);
-    if (deleted.error) throw deleted.error;
-
-    menuCache.delete(restaurant.slug);
-
-    let usersDeleted = 0;
-    const userErrors = [];
-    for (const userId of userIds) {
-      const authRemoved = await db.auth.admin.deleteUser(userId);
-      if (authRemoved.error) {
-        userErrors.push({ userId, status: authRemoved.error.status || null });
-        log('error', 'admin_delete_restaurant_user_echec', { restaurantId: id, userId, code: authRemoved.error.status });
-      } else {
-        usersDeleted += 1;
-      }
-    }
-
-    await audit(req.admin, 'restaurant_supprime', null, {
-      deletedRestaurantId: id,
-      name: restaurant.name,
-      slug: restaurant.slug,
-      usersDeleted,
-      userErrorsCount: userErrors.length
-    });
-
-    res.json({ ok: true, usersDeleted, userErrorsCount: userErrors.length });
-  })
-);
-
-adminRouter.post(
-  '/restaurants/:id/members/:userId/password',
-  wrap(async (req, res) => {
-    const id = uuidSchema.parse(req.params.id);
-    const userId = uuidSchema.parse(req.params.userId);
-    const body = z.object({ password: passwordSchema }).strict().parse(req.body);
-    const { data: target, error } = await db
-      .from('members')
-      .select('user_id,email')
-      .eq('user_id', userId)
-      .eq('restaurant_id', id)
-      .maybeSingle();
-    if (error) throw error;
-    if (!target) throw new HttpError(404, 'Membre introuvable');
-    if (SUPERADMIN_EMAILS.has(String(target.email).toLowerCase())) throw new HttpError(403, 'Action non autorisée');
-    const updated = await db.auth.admin.updateUserById(userId, { password: body.password });
-    if (updated.error) throw new HttpError(502, 'Impossible de modifier le mot de passe');
-    await audit(req.admin, 'mot_de_passe_reinitialise', id, { userId });
-    res.json({ ok: true });
-  })
-);

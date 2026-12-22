@@ -1881,3 +1881,110 @@ process.on('SIGTERM', () => {
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 10000).unref();
 });
+adminRouter.get(
+  '/restaurants/:id/members',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const { data: restaurant, error: restError } = await db
+      .from('restaurants')
+      .select('id')
+      .eq('id', id)
+      .maybeSingle();
+    if (restError) throw restError;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+
+    const { data: members, error } = await db
+      .from('members')
+      .select('user_id,role,name,email,active,created_at')
+      .eq('restaurant_id', id)
+      .order('created_at', { ascending: true });
+    if (error) throw error;
+
+    res.json({ members: members || [] });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id/members/:userId',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const userId = uuidSchema.parse(req.params.userId);
+
+    const { data: target, error } = await db
+      .from('members')
+      .select('user_id,role')
+      .eq('user_id', userId)
+      .eq('restaurant_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!target) throw new HttpError(404, 'Membre introuvable');
+    if (target.role === 'owner') {
+      throw new HttpError(400, 'Le gérant ne peut pas être supprimé individuellement. Supprimez le restaurant entier.');
+    }
+
+    const removed = await db.from('members').delete().eq('user_id', userId).eq('restaurant_id', id);
+    if (removed.error) throw removed.error;
+
+    const authRemoved = await db.auth.admin.deleteUser(userId);
+    if (authRemoved.error) {
+      log('error', 'admin_delete_member_auth_echec', { restaurantId: id, userId, code: authRemoved.error.status });
+      throw new HttpError(502, 'Membre retiré du restaurant, mais la suppression du compte Auth Supabase a échoué');
+    }
+
+    await audit(req.admin, 'membre_supprime', id, { userId });
+    res.json({ ok: true });
+  })
+);
+
+adminRouter.delete(
+  '/restaurants/:id',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+
+    const { data: restaurant, error: restError } = await db
+      .from('restaurants')
+      .select('id,name,slug')
+      .eq('id', id)
+      .maybeSingle();
+    if (restError) throw restError;
+    if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
+
+    // Récupérer tous les user_id avant la suppression en cascade de la table members
+    const { data: members, error: membersError } = await db
+      .from('members')
+      .select('user_id')
+      .eq('restaurant_id', id);
+    if (membersError) throw membersError;
+    const userIds = (members || []).map((m) => m.user_id).filter(Boolean);
+
+    // Supprimer le restaurant dans Supabase
+    const deleted = await db.from('restaurants').delete().eq('id', id);
+    if (deleted.error) throw deleted.error;
+
+    menuCache.delete(restaurant.slug);
+
+    // Supprimer les comptes correspondants dans Supabase Auth
+    let usersDeleted = 0;
+    const userErrors = [];
+    for (const userId of userIds) {
+      const authRemoved = await db.auth.admin.deleteUser(userId);
+      if (authRemoved.error) {
+        userErrors.push({ userId, status: authRemoved.error.status || null });
+        log('error', 'admin_delete_restaurant_user_echec', { restaurantId: id, userId, code: authRemoved.error.status });
+      } else {
+        usersDeleted += 1;
+      }
+    }
+
+    // restaurantId à null car la ligne restaurants vient d'être supprimée
+    await audit(req.admin, 'restaurant_supprime', null, {
+      deletedRestaurantId: id,
+      name: restaurant.name,
+      slug: restaurant.slug,
+      usersDeleted,
+      userErrorsCount: userErrors.length
+    });
+
+    res.json({ ok: true, usersDeleted, userErrorsCount: userErrors.length });
+  })
+);

@@ -5,15 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Administration - Tablo</title>
   <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="theme-color" content="#b80817">
   <meta name="color-scheme" content="light">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Tablo Admin">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="icon" href="/icons/favicon.ico" sizes="any">
   <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16.png">
-  <link rel="apple-touch-icon" href="/icons/icon-180.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Tablo - Administration">
@@ -27,7 +28,7 @@
 <body class="shell shell--admin">
   <div class="page-loader" id="page-loader" role="status" aria-live="polite">
     <div class="loader-mark">
-      <span class="loader-mark__ring"></span>
+      <span class="loader-mark__ring" aria-hidden="true"></span>
       <img class="page-loader__mark" src="/icons/icon-96.png" alt="Chargement" width="64" height="64">
     </div>
   </div>
@@ -46,9 +47,9 @@
       <div>
         <h1 class="auth__headline">Espace d'administration</h1>
         <ul class="auth__points">
-          <li><span class="dot"><span data-icon="check" data-size="18"></span></span>Validation des restaurants</li>
-          <li><span class="dot"><span data-icon="wallet" data-size="18"></span></span>Abonnements et paiements</li>
-          <li><span class="dot"><span data-icon="shield" data-size="18"></span></span>Accès sécurisé administrateur</li>
+          <li><span class="dot"><span data-icon="check" data-size="18" aria-hidden="true"></span></span>Validation des restaurants</li>
+          <li><span class="dot"><span data-icon="wallet" data-size="18" aria-hidden="true"></span></span>Abonnements et paiements</li>
+          <li><span class="dot"><span data-icon="shield" data-size="18" aria-hidden="true"></span></span>Accès sécurisé administrateur</li>
         </ul>
       </div>
       <span class="text-sm">Accès réservé aux administrateurs</span>
@@ -72,7 +73,7 @@
               <label class="label" for="login-password">Mot de passe</label>
               <div class="input-group">
                 <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
-                <button class="input-group__action" type="button" data-toggle-password="login-password" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20"></span></button>
+                <button class="input-group__action" type="button" data-toggle-password="login-password" aria-controls="login-password" aria-pressed="false" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20" aria-hidden="true"></span></button>
               </div>
             </div>
             <div class="form-error" data-form-error role="alert" hidden></div>
@@ -92,10 +93,10 @@
             <div class="field">
               <label class="label" for="reg-password">Mot de passe</label>
               <div class="input-group">
-                <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" maxlength="72" required>
-                <button class="input-group__action" type="button" data-toggle-password="reg-password" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20"></span></button>
+                <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" aria-describedby="reg-hint" required>
+                <button class="input-group__action" type="button" data-toggle-password="reg-password" aria-controls="reg-password" aria-pressed="false" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20" aria-hidden="true"></span></button>
               </div>
-              <div class="field__hint">10 caractères minimum, avec des lettres et des chiffres.</div>
+              <div class="field__hint" id="reg-hint">10 caractères minimum, avec des lettres et des chiffres.</div>
             </div>
             <div class="form-error" data-form-error role="alert" hidden></div>
             <button class="btn btn--primary btn--lg btn--block" type="submit">Créer le compte</button>
@@ -121,12 +122,12 @@
           <h2 class="auth__title">Activer la double authentification</h2>
           <p class="auth__sub">Scannez ce code avec Google Authenticator, Microsoft Authenticator ou Authy, puis saisissez le code affiché.</p>
           <form id="enroll-form" class="stack" novalidate>
-            <img class="qr-card" id="enroll-qr" alt="QR code de double authentification" width="220" height="220" hidden>
+            <img class="qr-card" id="enroll-qr" alt="QR code de double authentification" width="220" height="220" decoding="async" referrerpolicy="no-referrer" hidden>
             <div class="field">
               <label class="label" for="enroll-secret">Clé de configuration manuelle</label>
               <div class="input-group">
-                <input class="input" id="enroll-secret" type="text" readonly>
-                <button class="input-group__action" id="enroll-copy" type="button" aria-label="Copier la clé"><span data-icon="copy" data-size="20"></span></button>
+                <input class="input" id="enroll-secret" type="text" readonly autocomplete="off" spellcheck="false">
+                <button class="input-group__action" id="enroll-copy" type="button" aria-label="Copier la clé"><span data-icon="copy" data-size="20" aria-hidden="true"></span></button>
               </div>
             </div>
             <div class="field">
@@ -151,12 +152,12 @@
       <nav class="sidebar__nav" id="admin-nav" aria-label="Sections"></nav>
       <div class="sidebar__foot">
         <div class="user-chip">
-          <span class="avatar" id="admin-avatar">A</span>
+          <span class="avatar" id="admin-avatar" aria-hidden="true">A</span>
           <div class="grow">
             <div class="text-strong truncate" id="admin-email"></div>
             <div class="text-xs text-muted">Super-administrateur</div>
           </div>
-          <button class="btn btn--ghost btn--icon btn--sm" id="logout-side" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="18"></span></button>
+          <button class="btn btn--ghost btn--icon btn--sm" id="logout-side" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="18" aria-hidden="true"></span></button>
         </div>
       </div>
     </aside>
@@ -167,8 +168,8 @@
           <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
         </a>
         <h1 class="topbar__title grow truncate" id="topbar-title">Restaurants</h1>
-        <span class="live" id="session-indicator">Session active</span>
-        <button class="btn btn--ghost btn--icon topbar__mobile-logout" id="logout-top" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="19"></span></button>
+        <span class="live" id="session-indicator" role="status" aria-live="polite">Session active</span>
+        <button class="btn btn--ghost btn--icon topbar__mobile-logout" id="logout-top" type="button" aria-label="Se déconnecter"><span data-icon="logout" data-size="19" aria-hidden="true"></span></button>
       </header>
 
       <main class="app__main">
@@ -204,7 +205,7 @@
             </table>
           </div>
           <div class="empty" id="restaurants-empty" hidden>
-            <div class="empty__icon"><span data-icon="utensils" data-size="28"></span></div>
+            <div class="empty__icon"><span data-icon="utensils" data-size="28" aria-hidden="true"></span></div>
             <h3>Aucun restaurant</h3>
             <p>Aucun restaurant ne correspond à ces filtres.</p>
           </div>
@@ -216,7 +217,7 @@
               <h1>Alertes</h1>
               <p class="text-muted text-sm">Abonnements à surveiller.</p>
             </div>
-            <button class="btn btn--secondary" id="alerts-refresh" type="button"><span data-icon="refresh" data-size="18"></span>Actualiser</button>
+            <button class="btn btn--secondary" id="alerts-refresh" type="button"><span data-icon="refresh" data-size="18" aria-hidden="true"></span>Actualiser</button>
           </div>
           <div class="stats-grid">
             <div class="stat"><div class="stat__label">En attente de validation</div><div class="stat__value" id="alert-pending">0</div></div>
@@ -237,7 +238,7 @@
               <h1>Paiements</h1>
               <p class="text-muted text-sm">Historique des abonnements encaissés.</p>
             </div>
-            <button class="btn btn--primary" id="payments-reconcile" type="button"><span data-icon="refresh" data-size="18"></span>Rapprocher les paiements SasPay</button>
+            <button class="btn btn--primary" id="payments-reconcile" type="button"><span data-icon="refresh" data-size="18" aria-hidden="true"></span>Rapprocher les paiements SasPay</button>
           </div>
           <div class="table-wrap">
             <table class="data-table">
@@ -246,7 +247,7 @@
             </table>
           </div>
           <div class="empty" id="payments-empty" hidden>
-            <div class="empty__icon"><span data-icon="wallet" data-size="28"></span></div>
+            <div class="empty__icon"><span data-icon="wallet" data-size="28" aria-hidden="true"></span></div>
             <h3>Aucun paiement</h3>
             <p>Les paiements apparaîtront ici.</p>
           </div>
@@ -271,19 +272,19 @@
 
     <nav class="mobile-tabs mobile-tabs--4" id="mobile-tabs" aria-label="Navigation administrateur mobile">
       <button class="mobile-tabs__item" type="button" data-view="restaurants" aria-label="Restaurants">
-        <span class="mobile-tabs__icon" data-icon="utensils" data-size="21"></span>
+        <span class="mobile-tabs__icon" data-icon="utensils" data-size="21" aria-hidden="true"></span>
         <span class="mobile-tabs__label">Restos</span>
       </button>
-      <button class="mobile-tabs__item" type="button" data-view="alerts" aria-label="Alertes">
-        <span class="mobile-tabs__icon" data-icon="alert" data-size="21"></span>
+      <button class="mobile-tabs__item" type="button" data-view="alerts">
+        <span class="mobile-tabs__icon" data-icon="alert" data-size="21" aria-hidden="true"></span>
         <span class="mobile-tabs__label">Alertes</span>
       </button>
-      <button class="mobile-tabs__item" type="button" data-view="payments" aria-label="Paiements">
-        <span class="mobile-tabs__icon" data-icon="wallet" data-size="21"></span>
+      <button class="mobile-tabs__item" type="button" data-view="payments">
+        <span class="mobile-tabs__icon" data-icon="wallet" data-size="21" aria-hidden="true"></span>
         <span class="mobile-tabs__label">Paiements</span>
       </button>
       <button class="mobile-tabs__item" type="button" data-view="audit" aria-label="Journal d'audit">
-        <span class="mobile-tabs__icon" data-icon="list" data-size="21"></span>
+        <span class="mobile-tabs__icon" data-icon="list" data-size="21" aria-hidden="true"></span>
         <span class="mobile-tabs__label">Audit</span>
       </button>
     </nav>
@@ -300,7 +301,7 @@
       </div>
       <div class="field mt-1">
         <label class="label" for="approve-trial">Jours d'essai gratuit</label>
-        <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" value="30" inputmode="numeric" required>
+        <input class="input" id="approve-trial" name="trialDays" type="number" min="0" max="365" step="1" value="30" inputmode="numeric" required>
         <div class="field__hint">Pendant ces jours, le restaurant utilise Tablo gratuitement. Ensuite, il doit payer le prix mensuel.</div>
       </div>
       <div class="form-error mt-2" data-form-error role="alert" hidden></div>
@@ -321,7 +322,7 @@
       </div>
       <div class="field">
         <label class="label" for="sub-trial">Jours d'essai gratuit (à partir d'aujourd'hui)</label>
-        <input class="input" id="sub-trial" name="trial" type="number" min="0" max="365" inputmode="numeric" placeholder="Laisser vide pour ne pas changer">
+        <input class="input" id="sub-trial" name="trial" type="number" min="0" max="365" step="1" inputmode="numeric" placeholder="Laisser vide pour ne pas changer">
         <div class="field__hint">Remplace la date de fin ci-dessous : l'essai gratuit se termine dans ce nombre de jours.</div>
       </div>
       <div class="field">
@@ -330,7 +331,7 @@
       </div>
       <div class="field">
         <label class="label" for="sub-grace">Jours de grâce</label>
-        <input class="input" id="sub-grace" name="grace" type="number" min="0" max="30" inputmode="numeric" required>
+        <input class="input" id="sub-grace" name="grace" type="number" min="0" max="30" step="1" inputmode="numeric" required>
       </div>
       <div class="form-error mt-2" data-form-error role="alert" hidden></div>
       <div class="dialog__actions">
@@ -358,7 +359,7 @@
       <p class="dialog__text" id="dlg-paid-text"></p>
       <div class="field mt-2">
         <label class="label" for="paid-days">Durée ajoutée (jours)</label>
-        <input class="input" id="paid-days" name="days" type="number" min="1" max="366" value="30" inputmode="numeric" required>
+        <input class="input" id="paid-days" name="days" type="number" min="1" max="366" step="1" value="30" inputmode="numeric" required>
       </div>
       <div class="form-grid form-grid--2">
         <div class="field">

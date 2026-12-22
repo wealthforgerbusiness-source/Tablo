@@ -75,7 +75,9 @@ export function debounce(fn, delay = 250) {
 export const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function uid() {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID().replace(/-/g, '').slice(0, 14);
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 14);
+  }
   return Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 }
 
@@ -85,7 +87,7 @@ function makeStore(getStore) {
       try {
         const raw = getStore().getItem(key);
         return raw === null ? fallback : JSON.parse(raw);
-      } catch (error) {
+      } catch {
         return fallback;
       }
     },
@@ -93,14 +95,14 @@ function makeStore(getStore) {
       try {
         getStore().setItem(key, JSON.stringify(value));
         return true;
-      } catch (error) {
+      } catch {
         return false;
       }
     },
     remove(key) {
       try {
         getStore().removeItem(key);
-      } catch (error) {
+      } catch {
         return;
       }
     }
@@ -158,7 +160,7 @@ export const daysUntil = (iso) => Math.ceil((Date.parse(iso) - Date.now()) / DAY
 
 export function timeAgo(iso) {
   const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 1000));
-  if (seconds < 45) return 'à l\'instant';
+  if (seconds < 45) return "à l'instant";
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `il y a ${minutes} min`;
   const hours = Math.round(minutes / 60);
@@ -419,6 +421,9 @@ export function confirmDialog({ title, message, confirmLabel = 'Confirmer', canc
 }
 
 export function createDrawer({ panel, overlay, openers = [], side = 'right' }) {
+  if (!panel || !overlay) {
+    return { open: () => {}, close: () => {}, toggle: () => {}, isOpen: () => false };
+  }
   let opened = false;
   let lastFocus = null;
   let hideTimer = null;
@@ -458,7 +463,7 @@ export function createDrawer({ panel, overlay, openers = [], side = 'right' }) {
     panel.hidden = false;
     overlay.hidden = false;
     document.documentElement.classList.add('no-scroll');
-    openers.forEach((node) => node.setAttribute('aria-expanded', 'true'));
+    openers.forEach((node) => node && node.setAttribute('aria-expanded', 'true'));
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         panel.classList.add('is-open');
@@ -474,10 +479,11 @@ export function createDrawer({ panel, overlay, openers = [], side = 'right' }) {
   function close() {
     if (!opened) return;
     opened = false;
+    clearTimeout(hideTimer);
     panel.classList.remove('is-open');
     overlay.classList.remove('is-open');
     document.documentElement.classList.remove('no-scroll');
-    openers.forEach((node) => node.setAttribute('aria-expanded', 'false'));
+    openers.forEach((node) => node && node.setAttribute('aria-expanded', 'false'));
     hideTimer = setTimeout(() => {
       panel.hidden = true;
       overlay.hidden = true;
@@ -485,7 +491,7 @@ export function createDrawer({ panel, overlay, openers = [], side = 'right' }) {
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
   }
 
-  openers.forEach((node) => node.addEventListener('click', () => (opened ? close() : open())));
+  openers.forEach((node) => node && node.addEventListener('click', () => (opened ? close() : open())));
   overlay.addEventListener('click', close);
   document.addEventListener('keydown', onKey);
   panel.hidden = true;
@@ -516,25 +522,26 @@ export function redirect(target) {
 }
 
 export async function copyText(text) {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
       await navigator.clipboard.writeText(text);
       return true;
+    } catch {
+      // Fallback ci-dessous (mobile / permissions restreintes)
     }
-  } catch (error) {
-    return false;
   }
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
   area.style.setProperty('position', 'fixed');
   area.style.setProperty('opacity', '0');
+  area.style.setProperty('left', '-9999px');
   document.body.append(area);
   area.select();
   let ok = false;
   try {
     ok = document.execCommand('copy');
-  } catch (error) {
+  } catch {
     ok = false;
   }
   area.remove();
@@ -552,6 +559,15 @@ export function downloadDataUrl(dataUrl, filename) {
 
 export function errorMessage(error) {
   if (error instanceof ApiError) return error.message;
+  if (error && error.message === 'sdk_indisponible') {
+    return 'Service de connexion indisponible (/vendor/supabase.js manquant).';
+  }
+  if (error && error.message === 'config_invalide') {
+    return 'Configuration Supabase incomplète sur le serveur.';
+  }
+  if (error && error.message === 'chemin_api_invalide') {
+    return 'Requête API invalide.';
+  }
   return 'Une erreur est survenue. Réessayez.';
 }
 
@@ -562,8 +578,17 @@ export async function api(path, options = {}) {
   const finalHeaders = { Accept: 'application/json', ...headers };
   if (body !== undefined) finalHeaders['Content-Type'] = 'application/json';
   if (auth) {
-    const token = await getAccessToken();
-    if (token) finalHeaders.Authorization = `Bearer ${token}`;
+    let token = null;
+    try {
+      token = await getAccessToken();
+    } catch (error) {
+      throw new ApiError(500, errorMessage(error));
+    }
+    if (!token) {
+      window.dispatchEvent(new CustomEvent('tablo:session-expired'));
+      throw new ApiError(401, 'Session expirée. Reconnectez-vous.');
+    }
+    finalHeaders.Authorization = `Bearer ${token}`;
   }
   let attempt = 0;
   for (;;) {
@@ -582,7 +607,7 @@ export async function api(path, options = {}) {
       let data = null;
       try {
         data = await response.json();
-      } catch (parseError) {
+      } catch {
         data = null;
       }
       if (!response.ok) {
@@ -592,7 +617,8 @@ export async function api(path, options = {}) {
           await sleep(1500 * attempt);
           continue;
         }
-        throw new ApiError(response.status, (data && data.error) || 'Une erreur est survenue. Réessayez.', data && data.fields);
+        const serverMessage = data && (data.error || data.message);
+        throw new ApiError(response.status, serverMessage || 'Une erreur est survenue. Réessayez.', data && data.fields);
       }
       return data;
     } catch (error) {
@@ -602,6 +628,9 @@ export async function api(path, options = {}) {
         attempt += 1;
         await sleep(1500 * attempt);
         continue;
+      }
+      if (error && error.name === 'AbortError') {
+        throw new ApiError(0, 'Le serveur met trop de temps à répondre. Réessayez.');
       }
       throw new ApiError(0, 'Connexion impossible. Vérifiez votre réseau et réessayez.');
     }
@@ -630,6 +659,9 @@ export function getClient() {
   if (!clientPromise) {
     clientPromise = (async () => {
       const config = await loadConfig();
+      if (!config || !config.supabaseUrl || !config.supabaseAnonKey) {
+        throw new Error('config_invalide');
+      }
       const library = window.supabase;
       if (!library || typeof library.createClient !== 'function') throw new Error('sdk_indisponible');
       return library.createClient(config.supabaseUrl, config.supabaseAnonKey, {
@@ -646,8 +678,9 @@ export function getClient() {
 
 export async function getSession() {
   const client = await getClient();
-  const { data } = await client.auth.getSession();
-  return data.session;
+  const { data, error } = await client.auth.getSession();
+  if (error) return null;
+  return data && data.session ? data.session : null;
 }
 
 export async function getAccessToken() {
@@ -657,27 +690,47 @@ export async function getAccessToken() {
 
 export async function login(email, password) {
   const result = await api('/api/auth/login', { method: 'POST', body: { email, password }, auth: false });
+  if (!result || !result.accessToken || !result.refreshToken) {
+    throw new ApiError(502, 'Réponse de connexion incomplète.');
+  }
   const client = await getClient();
-  const { error } = await client.auth.setSession({ access_token: result.accessToken, refresh_token: result.refreshToken });
+  const { data, error } = await client.auth.setSession({
+    access_token: result.accessToken,
+    refresh_token: result.refreshToken
+  });
   if (error) throw new ApiError(401, 'Connexion impossible. Réessayez.');
+  return data && data.session ? data.session : null;
 }
 
 export async function loginWithGoogle(redirectPath = '/app.html') {
-  const client = await getClient();
+  let client;
+  try {
+    client = await getClient();
+  } catch (error) {
+    throw new ApiError(500, errorMessage(error));
+  }
   const safePath = typeof redirectPath === 'string' && redirectPath.startsWith('/') && !redirectPath.startsWith('//') ? redirectPath : '/app.html';
   const { error } = await client.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo: `${window.location.origin}${safePath}` }
   });
-  if (error) throw new ApiError(400, 'Connexion avec Google indisponible. Vérifiez la configuration Supabase.');
+  if (error) {
+    throw new ApiError(400, 'Connexion avec Google indisponible. Vérifiez la configuration Google OAuth dans Supabase.');
+  }
 }
 
 export async function logout() {
   try {
     const client = await getClient();
     await client.auth.signOut({ scope: 'local' });
-  } catch (error) {
-    return;
+  } catch {
+    // Nettoyage local de secours ci-dessous
+  } finally {
+    try {
+      window.localStorage.removeItem('tablo-auth');
+    } catch {
+      return;
+    }
   }
 }
 
@@ -696,7 +749,7 @@ export async function fetchTodayOrders(restaurantId) {
     .order('created_at', { ascending: false })
     .limit(300);
   if (error) throw new ApiError(500, 'Impossible de charger les commandes.');
-  return data;
+  return data || [];
 }
 
 export async function fetchTodayStats(restaurantId) {
@@ -726,7 +779,7 @@ export async function fetchTables(restaurantId) {
     .eq('restaurant_id', restaurantId)
     .order('number', { ascending: true });
   if (error) throw new ApiError(500, 'Impossible de charger les tables.');
-  return data;
+  return data || [];
 }
 
 async function subscribe(name, table, restaurantId, onChange, onStatus) {
@@ -762,7 +815,7 @@ export async function prepareImage(file, { maxSide = 1280, maxBytes = 2 * 1024 *
   let bitmap;
   try {
     bitmap = await createImageBitmap(file);
-  } catch (error) {
+  } catch {
     throw new ApiError(400, 'Impossible de lire cette image.');
   }
   const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -772,6 +825,10 @@ export async function prepareImage(file, { maxSide = 1280, maxBytes = 2 * 1024 *
   canvas.width = width;
   canvas.height = height;
   const context = canvas.getContext('2d');
+  if (!context) {
+    if (typeof bitmap.close === 'function') bitmap.close();
+    throw new ApiError(500, 'Traitement d\'image indisponible sur cet appareil.');
+  }
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, width, height);
   context.drawImage(bitmap, 0, 0, width, height);
@@ -790,7 +847,7 @@ export async function uploadImage(file) {
   const signed = await api('/api/uploads/sign', { method: 'POST', body: { contentType } });
   const client = await getClient();
   const { error } = await client.storage.from('menu-images').uploadToSignedUrl(signed.path, signed.token, blob, { contentType });
-  if (error) throw new ApiError(502, 'Envoi de l\'image impossible. Réessayez.');
+  if (error) throw new ApiError(502, "Envoi de l'image impossible. Réessayez.");
   return signed.publicUrl;
 }
 
@@ -803,7 +860,7 @@ export function unlockAudio() {
       if (Context) audioContext = new Context();
     }
     if (audioContext && audioContext.state === 'suspended') audioContext.resume();
-  } catch (error) {
+  } catch {
     return;
   }
 }
@@ -827,7 +884,7 @@ export function playAlert() {
       oscillator.start(start);
       oscillator.stop(start + 0.19);
     });
-  } catch (error) {
+  } catch {
     return;
   }
 }
@@ -852,9 +909,9 @@ export async function promptInstall() {
 
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => null);
-  });
+  const register = () => navigator.serviceWorker.register('/sw.js').catch(() => null);
+  if (document.readyState === 'complete') register();
+  else window.addEventListener('load', register, { once: true });
 }
 
 if (typeof window !== 'undefined') {

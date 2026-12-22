@@ -1,6 +1,6 @@
 @media screen {
-body.shell{--brand:#fff;--brand-hover:#fff;--brand-active:#fff;--brand-soft:rgba(255,255,255,.16);--brand-softer:rgba(255,255,255,.28);--ink:#fff;--ink-2:#fff;--muted:#ffdfe2;--line:rgba(255,255,255,.28);--line-strong:rgba(255,255,255,.55);--surface:#a80614;--bg:#c40918;--bg-2:#8f0511;--new:#fff;--new-bg:#7d040f;--new-line:#fff;--prep:#ffe08a;--prep-bg:#7d040f;--prep-line:#ffe08a;--done:#bdf7d2;--done-bg:#7d040f;--done-line:#bdf7d2;--info:#d6e4ff;--info-bg:#7d040f}
-html:has(body.shell),body.shell,body.shell .app,body.shell .auth,body.shell .auth__main,body.shell .page-loader{background:#c40918!important;color:#fff}
+body.shell{--brand:#9a0613;--brand-hover:#7d040f;--brand-active:#7d040f;--brand-soft:#fdecee;--brand-softer:#fbdadd;--ink:#fff;--ink-2:#fff;--muted:#ffdfe2;--line:rgba(255,255,255,.28);--line-strong:rgba(255,255,255,.55);--surface:#a80614;--bg:#c40918;--bg-2:#8f0511;--new:#fff;--new-bg:#7d040f;--new-line:#fff;--prep:#ffe08a;--prep-bg:#7d040f;--prep-line:#ffe08a;--done:#bdf7d2;--done-bg:#7d040f;--done-line:#bdf7d2;--info:#d6e4ff;--info-bg:#7d040f}
+html:has(body.shell),body.shell,body.shell .app,body.shell .app__main,body.shell .auth,body.shell .auth__main,body.shell .page-loader{background:#c40918!important;color:#fff}
 body.shell .auth__aside,body.shell .sidebar{background:#8f0511!important}
 body.shell .topbar,body.shell .mobile-tabs{background:#8f0511!important;color:#fff;border-color:var(--line)}
 body.shell .auth__card,body.shell .page-head{background:transparent!important}
@@ -12,6 +12,7 @@ body.shell :is(.empty__icon,.hint-card__icon,.menu-list__icon,.success-mark,.ava
 body.shell .qr-card img{background:#fff;padding:8px}
 body.shell .toast{background:#4d0208!important;color:#fff;border:1px solid #fff}
 
+body.shell .app__main :is(h1,h2,h3,p,label,.text-muted,.text-xs):not(:is(.btn,.table-tile,.menu-list__item,.chip,.uploader) *){color:#fff!important}
 /* Ce qu’on touche : blanc, texte rouge foncé */
 body.shell :is(.btn,.btn--primary,.btn--secondary,.btn--ghost,.btn--danger,.btn--danger-soft,.btn--light,.btn--google,.input,.select,.textarea,.input-group__action,.chip,.table-tile,.menu-list,.menu-list__item,.uploader){background:#fff!important;color:#9a0613!important;border-color:#fff!important}
 body.shell :is(.btn,.chip,.table-tile,.menu-list__item,.uploader) *{color:inherit!important}
@@ -54,3 +55,11 @@ body.shell .order-card.is-fresh{animation:red-flash 1s ease-in-out 4}
 @keyframes red-pop{from{opacity:0;transform:scale(.94) translateY(16px)}}
 @keyframes red-flash{50%{box-shadow:0 0 0 5px #fff}}
 @media(prefers-reduced-motion:reduce){body.shell *{animation:none!important;transition:none!important}}
+/* PC : tout le menu latéral défile, avec une barre visible */
+@media screen and (min-width:1024px){
+body.shell .sidebar{overflow-y:auto!important;scrollbar-width:auto;scrollbar-color:#fff #7d040f}
+body.shell .sidebar>*{flex:none!important}
+body.shell .sidebar__nav{overflow:visible!important}
+body.shell .sidebar__foot{margin-top:auto}
+body.shell .app__main{min-width:0;overflow-x:auto;scrollbar-color:#fff #8f0511}
+}

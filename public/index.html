@@ -26,77 +26,95 @@
     <p class="fb-state__text">Chargement du menu…</p>
   </div>
 
-  <div id="state-empty" class="home-shell" hidden>
-    <header class="home-header">
-      <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-drawer" aria-expanded="false">
-        <span class="nav-toggle-bar"></span>
-        <span class="nav-toggle-bar"></span>
-        <span class="nav-toggle-bar"></span>
-      </button>
-      <a class="home-brand" href="/" aria-label="Tablo accueil">
-        <img src="/icons/icon-192.png" alt="Logo Tablo" width="32" height="32" class="home-logo">
-        <span class="home-brand-name">Tablo</span>
-      </a>
-      <a class="home-header-cta" href="/app.html">Connexion</a>
-    </header>
-
-    <div id="nav-backdrop" class="nav-backdrop" hidden></div>
-
-    <aside id="nav-drawer" class="nav-drawer" aria-label="Navigation principale" aria-hidden="true">
-      <div class="nav-drawer-head">
-        <a class="home-brand" href="/">
-          <img src="/icons/icon-192.png" alt="Logo Tablo" width="28" height="28" class="home-logo">
-          <span class="home-brand-name">Tablo</span>
-        </a>
-        <button id="nav-close" class="nav-close" type="button" aria-label="Fermer le menu">Fermer</button>
-      </div>
-      <nav class="nav-drawer-links">
-        <a href="#accueil" class="nav-drawer-link">Accueil</a>
-        <a href="#fonctionnement" class="nav-drawer-link">Fonctionnement</a>
-        <a href="#espaces" class="nav-drawer-link">Espaces</a>
-        <a href="/app.html" class="nav-drawer-link nav-drawer-primary">Espace restaurant</a>
+  <div id="state-empty" class="h" hidden>
+    <header class="h-bar">
+      <button id="nav-toggle" class="h-burger" type="button" aria-label="Ouvrir le menu" aria-controls="nav-drawer" aria-expanded="false"><span></span><span></span><span></span></button>
+      <a class="h-brand" href="/"><img src="/icons/icon-96.png" alt="" width="32" height="32">Tablo</a>
+      <nav id="nav-drawer" class="h-nav" aria-label="Navigation principale">
+        <button id="nav-close" class="h-close" type="button">Fermer</button>
+        <a href="#fonctions">Fonctions</a>
+        <a href="#demarrer">Démarrer</a>
+        <a href="#installer">Installer</a>
+        <a href="https://wa.me/243864090145" target="_blank" rel="noopener">WhatsApp</a>
+        <a href="/app.html">Connexion</a>
       </nav>
-    </aside>
+      <a class="h-btn h-bar-cta" href="/app.html#inscription">S’inscrire</a>
+    </header>
+    <div id="nav-backdrop" class="h-backdrop"></div>
 
-    <main id="accueil" class="home-main">
-      <section class="home-hero">
-        <p class="home-kicker">Gestion de salle et commande par QR code</p>
-        <h1 class="home-title">Le service de table, clair et direct.</h1>
-        <p class="home-lead">Menu numérique à la table, suivi en cuisine et pilotage d'équipe dans une interface unique conçue pour mobile, tablette et ordinateur.</p>
-        <div class="home-actions">
-          <a href="/app.html" class="btn-primary">Ouvrir l'espace restaurant</a>
-          <a href="#fonctionnement" class="btn-secondary">Voir le fonctionnement</a>
+    <main>
+      <section class="h-hero">
+        <div class="h-intro">
+          <h1><span>Votre salle commande.</span> <span>Votre cuisine suit.</span> <span>Vous encaissez.</span></h1>
+          <p>Tablo réunit le menu par QR code, les commandes en temps réel, l’équipe et la caisse du jour de votre restaurant, sur téléphone comme sur ordinateur.</p>
+          <div class="h-actions">
+            <a class="h-btn" href="/app.html#inscription">Inscrire mon restaurant</a>
+            <button class="h-btn h-btn--line" type="button" data-install>Installer l’application</button>
+          </div>
+        </div>
+        <figure class="h-ticket" data-ticket data-step="0">
+          <div class="h-ticket-head"><strong>Table 4</strong><span data-status aria-hidden="true">Reçue</span></div>
+          <ul>
+            <li><span>2 × Poulet à la moambe</span><span>24,00 $</span></li>
+            <li><span>1 × Poisson grillé</span><span>15,00 $</span></li>
+            <li><span>3 × Jus de gingembre</span><span>6,00 $</span></li>
+          </ul>
+          <div class="h-total"><span>Total</span><span>45,00 $</span></div>
+          <ol><li>Reçue</li><li>En cours</li><li>Prête</li><li>Servie</li></ol>
+          <figcaption>Exemple de commande suivie dans Tablo</figcaption>
+        </figure>
+      </section>
+
+      <div class="h-ticker" aria-hidden="true">
+        <div>
+          <p><span>Menu par QR code</span><span>Commandes en direct</span><span>Caisse du jour</span><span>Dollars et francs congolais</span><span>Photos des plats</span><span>Comptes serveurs et cuisine</span></p>
+          <p><span>Menu par QR code</span><span>Commandes en direct</span><span>Caisse du jour</span><span>Dollars et francs congolais</span><span>Photos des plats</span><span>Comptes serveurs et cuisine</span></p>
+        </div>
+      </div>
+
+      <section id="fonctions" class="h-section h-roles">
+        <h2>Un outil pour chaque personne du service</h2>
+        <div class="h-tabs">
+          <button type="button" aria-pressed="true">Le client</button>
+          <button type="button" aria-pressed="false">La salle</button>
+          <button type="button" aria-pressed="false">La cuisine</button>
+          <button type="button" aria-pressed="false">Le gérant</button>
+        </div>
+        <div class="h-panels">
+          <article class="is-on"><h3>Il scanne et commande</h3><ul><li>Menu avec photos et catégories, sans application ni compte</li><li>Note pour la cuisine avant l’envoi</li><li>Suivi de sa commande jusqu’au service</li></ul></article>
+          <article><h3>Le serveur voit chaque table</h3><ul><li>Commandes classées par numéro de table</li><li>Vue des tables pendant le service</li><li>Accès rejoint avec votre code d’invitation</li></ul></article>
+          <article><h3>La cuisine reçoit sans attendre</h3><ul><li>Les commandes arrivent en temps réel</li><li>Chaque bon passe de reçu à en cours, puis prêt</li><li>Moins d’allers-retours et d’oublis</li></ul></article>
+          <article><h3>Vous gardez la main</h3><ul><li>Caisse du jour et totaux encaissés</li><li>Menu, prix, tables et QR codes modifiables</li><li>Gestion de l’équipe et abonnement payé via SasPay</li></ul></article>
         </div>
       </section>
 
-      <section id="fonctionnement" class="home-strip" aria-label="Parcours en trois étapes">
-        <div class="home-strip-track">
-          <article class="home-step">
-            <span class="home-step-num">01</span>
-            <h2 class="home-step-title">Scanner la table</h2>
-            <p class="home-step-text">Le client accède au menu du restaurant sans application à installer ni compte à créer.</p>
-          </article>
-          <article class="home-step">
-            <span class="home-step-num">02</span>
-            <h2 class="home-step-title">Envoyer en cuisine</h2>
-            <p class="home-step-text">Chaque commande est transmise avec son numéro de table et suivie en temps réel.</p>
-          </article>
-          <article class="home-step">
-            <span class="home-step-num">03</span>
-            <h2 class="home-step-title">Encaisser et piloter</h2>
-            <p class="home-step-text">Les serveurs et propriétaires gèrent le service et les totaux quotidiens depuis un seul tableau.</p>
-          </article>
-        </div>
+      <section id="demarrer" class="h-section h-start">
+        <h2>En service en quatre étapes</h2>
+        <ol>
+          <li><h3>Inscrivez votre restaurant</h3><p>Nom, devise, e-mail et mot de passe.</p></li>
+          <li><h3>Notre équipe le valide</h3><p>Chaque inscription est vérifiée avant la mise en ligne.</p></li>
+          <li><h3>Ajoutez votre carte</h3><p>Plats, prix, photos et nombre de tables.</p></li>
+          <li><h3>Posez les QR codes</h3><p>Vos clients scannent, le service commence.</p></li>
+        </ol>
       </section>
 
-      <section id="espaces" class="home-footer-band">
-        <div class="home-footer-info">
-          <span class="home-footer-brand">Tablo</span>
-          <span class="home-footer-meta">Menu client · Équipe de salle · Administration</span>
+      <section id="installer" class="h-section h-install">
+        <div>
+          <h2>Tablo sur votre écran d’accueil</h2>
+          <p id="install-help" aria-live="polite">Installez-la sur Android, iPhone ou ordinateur et ouvrez-la comme une application.</p>
         </div>
-        <a href="/app.html" class="home-footer-link">Se connecter</a>
+        <button class="h-btn h-btn--light" type="button" data-install>Installer l’application</button>
+      </section>
+
+      <section class="h-section h-end">
+        <h2>Donnez à votre restaurant un service à la hauteur de sa cuisine.</h2>
+        <div class="h-actions">
+          <a class="h-btn" href="/app.html#inscription">Inscrire mon restaurant</a>
+          <a class="h-btn h-btn--line" href="https://wa.me/243864090145" target="_blank" rel="noopener">WhatsApp 086 40 90 145</a>
+        </div>
       </section>
     </main>
+    <footer class="h-foot"><span>Tablo</span><a href="/app.html">Espace restaurant</a></footer>
   </div>
 
   <div id="state-error" class="fb-state" hidden>

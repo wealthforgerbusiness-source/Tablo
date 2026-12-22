@@ -2,143 +2,113 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#B80817">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>%%OG_TITLE%%</title>
   <meta name="description" content="%%OG_DESCRIPTION%%">
-  <meta property="og:type" content="website">
+  <meta name="theme-color" content="#D40A1C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Tablo">
   <meta property="og:title" content="%%OG_TITLE%%">
   <meta property="og:description" content="%%OG_DESCRIPTION%%">
   <meta property="og:image" content="%%OG_IMAGE%%">
   <meta property="og:url" content="%%OG_URL%%">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icons/icon-192.png">
+  <meta property="og:type" content="website">
+  <link rel="manifest" href="/manifest.json">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/menu.css">
+  <link rel="stylesheet" href="/home.css">
 </head>
-<body class="fb-body">
-  <div id="app" class="fb-shell">
-    <section id="state-loading" class="fb-state" aria-live="polite">
-      <div class="fb-loader" aria-hidden="true"></div>
-      <p class="fb-state__title">Chargement du menu…</p>
-    </section>
-
-    <section id="state-empty" class="fb-state" hidden>
-      <div class="fb-brand-mark" aria-hidden="true">T</div>
-      <h1 class="fb-state__title">Scannez le QR code de votre table</h1>
-      <p class="fb-state__text">Ouvrez le menu directement depuis la table pour parcourir les plats et commander.</p>
-      <a class="fb-btn fb-btn--white" href="/app.html">Espace restaurant</a>
-    </section>
-
-    <section id="state-error" class="fb-state" hidden>
-      <div class="fb-brand-mark" aria-hidden="true">!</div>
-      <h1 class="fb-state__title" id="error-title">Menu indisponible</h1>
-      <p class="fb-state__text" id="error-message">Impossible de charger ce restaurant pour le moment.</p>
-      <button type="button" class="fb-btn fb-btn--white" id="btn-retry">Réessayer</button>
-    </section>
-
-    <main id="menu-view" class="fb-main" hidden>
-      <header class="fb-hero">
-        <div class="fb-hero__inner">
-          <div class="fb-hero__logo-wrap">
-            <img id="resto-logo" class="fb-hero__logo" alt="Logo du restaurant" hidden>
-            <div id="resto-monogram" class="fb-hero__monogram" aria-hidden="true">R</div>
-          </div>
-          <h1 id="resto-name" class="fb-hero__name">Restaurant</h1>
-          <div id="table-badge" class="fb-hero__table" hidden>Table 1</div>
-          <div class="fb-hero__menu-word" aria-label="Menu">
-            <span class="fb-hero__rule" aria-hidden="true"></span>
-            <span class="fb-hero__menu-label">MENU</span>
-            <span class="fb-hero__rule" aria-hidden="true"></span>
-          </div>
-          <p id="mode-notice" class="fb-hero__notice" hidden>Mode consultation. Scannez le QR code de votre table pour commander.</p>
-        </div>
-      </header>
-
-      <nav id="category-bar" class="fb-cats" aria-label="Catégories du menu" hidden></nav>
-
-      <section class="fb-book-wrap" aria-label="Catalogue des plats">
-        <div class="fb-book-meta">
-          <span id="book-count" class="fb-book-meta__count"></span>
-          <span id="book-page-top" class="fb-book-meta__page"></span>
-        </div>
-
-        <div id="book-stage" class="fb-stage">
-          <article id="book-page" class="fb-page" aria-live="polite">
-            <div id="dishes-list" class="fb-dishes"></div>
-            <div id="dishes-empty" class="fb-dishes-empty" hidden>
-              <p>Aucun plat disponible dans cette catégorie pour le moment.</p>
-            </div>
-          </article>
-        </div>
-
-        <div id="book-controls" class="fb-controls" hidden>
-          <button type="button" id="btn-prev" class="fb-nav-btn">
-            <span aria-hidden="true">‹</span>
-            <span>Précédent</span>
-          </button>
-          <div id="book-dots" class="fb-dots" aria-label="Pages du menu"></div>
-          <button type="button" id="btn-next" class="fb-nav-btn fb-nav-btn--primary">
-            <span>Suivant</span>
-            <span aria-hidden="true">›</span>
-          </button>
-        </div>
-      </section>
-
-      <section id="track-banner" class="fb-track-card" hidden>
-        <div class="fb-track-card__head">
-          <span class="fb-track-card__title">Votre commande en cours</span>
-          <span id="track-status-pill" class="fb-status-pill">Reçue</span>
-        </div>
-        <div class="fb-track-steps" aria-hidden="true">
-          <span class="fb-step" data-step="new">Reçue</span>
-          <span class="fb-step" data-step="preparing">En cours</span>
-          <span class="fb-step" data-step="ready">Prête</span>
-          <span class="fb-step" data-step="delivered">Servie</span>
-        </div>
-        <div class="fb-track-card__foot">
-          <span id="track-meta" class="fb-track-card__meta"></span>
-          <span id="track-paid" class="fb-paid-pill" hidden>Payée</span>
-        </div>
-      </section>
-    </main>
-
-    <div id="cart-bar" class="fb-cart-bar" hidden>
-      <button type="button" id="btn-open-cart" class="fb-cart-btn">
-        <span class="fb-cart-btn__count" id="cart-count">0</span>
-        <span class="fb-cart-btn__label">Voir le panier</span>
-        <span class="fb-cart-btn__total" id="cart-total">0,00</span>
-      </button>
-    </div>
-
-    <dialog id="dlg-cart" class="fb-dialog" aria-labelledby="cart-title">
-      <div class="fb-dialog__head">
-        <div>
-          <h2 id="cart-title" class="fb-dialog__title">Votre panier</h2>
-          <p id="cart-table-label" class="fb-dialog__sub"></p>
-        </div>
-        <button type="button" id="btn-close-cart" class="fb-icon-btn" aria-label="Fermer">✕</button>
-      </div>
-      <div id="cart-items" class="fb-cart-items"></div>
-      <div class="fb-cart-note-wrap">
-        <label for="order-note" class="fb-label">Note pour la cuisine (optionnel)</label>
-        <textarea id="order-note" class="fb-textarea" rows="2" maxlength="300" placeholder="Ex. sans piment, bien cuit, glaçons à part…"></textarea>
-      </div>
-      <div class="fb-dialog__foot">
-        <div class="fb-total-row">
-          <span>Total à payer</span>
-          <strong id="dlg-cart-total">0,00</strong>
-        </div>
-        <p id="cart-error" class="fb-form-error" hidden></p>
-        <button type="button" id="btn-submit-order" class="fb-btn fb-btn--primary fb-btn--block">Envoyer la commande</button>
-        <button type="button" id="btn-clear-cart" class="fb-link-btn">Vider le panier</button>
-      </div>
-    </dialog>
-
-    <div id="toast" class="fb-toast" role="status" aria-live="polite" hidden></div>
+<body>
+  <div id="state-loading" class="state-screen" aria-live="polite">
+    <p class="state-label">Chargement</p>
   </div>
 
+  <div id="state-empty" class="home-shell" hidden>
+    <header class="home-header">
+      <button id="nav-toggle" class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-controls="nav-drawer" aria-expanded="false">
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+        <span class="nav-toggle-bar"></span>
+      </button>
+      <a class="home-brand" href="/" aria-label="Tablo accueil">
+        <img src="/icons/icon-192.png" alt="Logo Tablo" width="32" height="32" class="home-logo">
+        <span class="home-brand-name">Tablo</span>
+      </a>
+      <a class="home-header-cta" href="/app.html">Connexion</a>
+    </header>
+
+    <div id="nav-backdrop" class="nav-backdrop" hidden></div>
+
+    <aside id="nav-drawer" class="nav-drawer" aria-label="Navigation principale" aria-hidden="true">
+      <div class="nav-drawer-head">
+        <a class="home-brand" href="/">
+          <img src="/icons/icon-192.png" alt="Logo Tablo" width="28" height="28" class="home-logo">
+          <span class="home-brand-name">Tablo</span>
+        </a>
+        <button id="nav-close" class="nav-close" type="button" aria-label="Fermer le menu">Fermer</button>
+      </div>
+      <nav class="nav-drawer-links">
+        <a href="#accueil" class="nav-drawer-link">Accueil</a>
+        <a href="#fonctionnement" class="nav-drawer-link">Fonctionnement</a>
+        <a href="#espaces" class="nav-drawer-link">Espaces</a>
+        <a href="/app.html" class="nav-drawer-link nav-drawer-primary">Espace restaurant</a>
+      </nav>
+    </aside>
+
+    <main id="accueil" class="home-main">
+      <section class="home-hero">
+        <p class="home-kicker">Gestion de salle et commande par QR code</p>
+        <h1 class="home-title">Le service de table, clair et direct.</h1>
+        <p class="home-lead">Menu numérique à la table, suivi en cuisine et pilotage d'équipe dans une interface unique conçue pour mobile, tablette et ordinateur.</p>
+        <div class="home-actions">
+          <a href="/app.html" class="btn-primary">Ouvrir l'espace restaurant</a>
+          <a href="#fonctionnement" class="btn-secondary">Voir le fonctionnement</a>
+        </div>
+      </section>
+
+      <section id="fonctionnement" class="home-strip" aria-label="Parcours en trois étapes">
+        <div class="home-strip-track">
+          <article class="home-step">
+            <span class="home-step-num">01</span>
+            <h2 class="home-step-title">Scanner la table</h2>
+            <p class="home-step-text">Le client accède au menu du restaurant sans application à installer ni compte à créer.</p>
+          </article>
+          <article class="home-step">
+            <span class="home-step-num">02</span>
+            <h2 class="home-step-title">Envoyer en cuisine</h2>
+            <p class="home-step-text">Chaque commande est transmise avec son numéro de table et suivie en temps réel.</p>
+          </article>
+          <article class="home-step">
+            <span class="home-step-num">03</span>
+            <h2 class="home-step-title">Encaisser et piloter</h2>
+            <p class="home-step-text">Les serveurs et propriétaires gèrent le service et les totaux quotidiens depuis un seul tableau.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="espaces" class="home-footer-band">
+        <div class="home-footer-info">
+          <span class="home-footer-brand">Tablo</span>
+          <span class="home-footer-meta">Menu client · Équipe de salle · Administration</span>
+        </div>
+        <a href="/app.html" class="home-footer-link">Se connecter</a>
+      </section>
+    </main>
+  </div>
+
+  <div id="state-error" class="state-screen" hidden>
+    <p class="state-label">Impossible de charger le menu.</p>
+  </div>
+
+  <div id="menu-view" hidden></div>
+
+  <div id="track-banner" hidden></div>
+
+  <dialog id="dlg-cart"></dialog>
+
   <script type="module" src="/client.js"></script>
+  <script type="module" src="/home.js"></script>
 </body>
 </html>

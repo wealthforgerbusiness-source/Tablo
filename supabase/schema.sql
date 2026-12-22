@@ -2,7 +2,7 @@ create table if not exists public.restaurants (
   id uuid primary key default gen_random_uuid(),
   slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'),
   name text not null check (char_length(name) between 2 and 80),
-  owner_id uuid not null references auth.users(id) on delete restrict,
+  owner_id uuid not null references auth.users(id) on delete cascade,
   logo_url text check (logo_url is null or char_length(logo_url) <= 500),
   status text not null default 'pending' check (status in ('pending','approved','rejected')),
   price_usd numeric(10,2) not null default 10.00 check (price_usd >= 0 and price_usd <= 100000),
@@ -96,6 +96,7 @@ create table if not exists public.payments (
   restaurant_id uuid not null references public.restaurants(id) on delete cascade,
   source text not null check (source in ('saspay','manual')),
   saspay_payment_id text unique,
+  checkout_id text unique,
   idempotency_key text unique,
   amount numeric(14,2) not null check (amount > 0),
   currency text not null check (currency in ('USD','CDF')),
@@ -110,6 +111,7 @@ create table if not exists public.payments (
 );
 
 create index if not exists payments_restaurant_idx on public.payments (restaurant_id, created_at desc);
+alter table public.payments add column if not exists checkout_id text unique;
 
 create table if not exists public.webhook_events (
   event_key text primary key check (char_length(event_key) <= 200),
@@ -140,6 +142,12 @@ create table if not exists public.superadmins (
 
 create index if not exists restaurants_status_idx on public.restaurants (status);
 create index if not exists restaurants_paid_until_idx on public.restaurants (paid_until);
+
+-- Mise à jour de la contrainte existante owner_id pour permettre la suppression en cascade
+alter table public.restaurants drop constraint if exists restaurants_owner_id_fkey;
+alter table public.restaurants
+  add constraint restaurants_owner_id_fkey
+  foreign key (owner_id) references auth.users(id) on delete cascade;
 
 create or replace function public.set_updated_at()
 returns trigger
@@ -286,6 +294,26 @@ begin
 end;
 $$;
 
+create or replace function public.extend_subscription(p_restaurant uuid, p_days integer)
+returns timestamptz
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_paid_until timestamptz;
+begin
+  if p_days < 1 or p_days > 366 then
+    raise exception 'invalid_days';
+  end if;
+  update public.restaurants
+     set paid_until = greatest(coalesce(paid_until, now()), now()) + make_interval(days => p_days)
+   where id = p_restaurant
+  returning paid_until into v_paid_until;
+  return v_paid_until;
+end;
+$$;
+
 alter table public.restaurants enable row level security;
 alter table public.members enable row level security;
 alter table public.menus enable row level security;
@@ -364,31 +392,8 @@ grant select (id, restaurant_id, number, label, active, created_at) on public.re
 grant execute on function public.has_role(uuid, text[]) to authenticated;
 grant execute on function public.subscription_state(text, timestamptz, integer, boolean) to authenticated;
 grant execute on function public.get_public_menu(text) to anon, authenticated;
+grant execute on function public.extend_subscription(uuid, integer) to service_role;
 
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
 grant execute on all functions in schema public to service_role;
-alter table public.payments add column if not exists checkout_id text unique;
-
-create or replace function public.extend_subscription(p_restaurant uuid, p_days integer)
-returns timestamptz
-language plpgsql
-security definer
-set search_path = public
-as $$
-declare
-  v_paid_until timestamptz;
-begin
-  if p_days < 1 or p_days > 366 then
-    raise exception 'invalid_days';
-  end if;
-  update public.restaurants
-     set paid_until = greatest(coalesce(paid_until, now()), now()) + make_interval(days => p_days)
-   where id = p_restaurant
-  returning paid_until into v_paid_until;
-  return v_paid_until;
-end;
-$$;
-
-revoke all on function public.extend_subscription(uuid, integer) from public, anon, authenticated;
-grant execute on function public.extend_subscription(uuid, integer) to service_role;

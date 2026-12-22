@@ -19,6 +19,15 @@ const tableNumber = Number.isInteger(parsedTable) && parsedTable >= 1 && parsedT
 const tableToken = (params.get('k') || params.get('token') || '').trim();
 const canOrderBase = Boolean(tableNumber && tableToken.length >= 32);
 
+if ((params.has('k') || params.has('token')) && window.history && typeof window.history.replaceState === 'function') {
+  const cleanParams = new URLSearchParams(window.location.search);
+  cleanParams.delete('k');
+  cleanParams.delete('token');
+  const nextQuery = cleanParams.toString();
+  const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+  window.history.replaceState(null, '', nextUrl);
+}
+
 const state = {
   restaurant: null,
   currency: 'USD',
@@ -657,6 +666,12 @@ async function pollOrderStatus() {
   }
 }
 
+function registerSW() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+}
+
 async function loadMenu() {
   if (!slug) {
     showState('empty');
@@ -674,7 +689,7 @@ async function loadMenu() {
     const menuData = data.menu && typeof data.menu === 'object' ? data.menu : { currency: 'USD', categories: [] };
     state.currency = menuData.currency || 'USD';
     state.categories = Array.isArray(menuData.categories) ? menuData.categories : [];
-    state.acceptingOrders = data.blocked === true ? false : data.accepting_orders !== false;
+    state.acceptingOrders = data.blocked === true ? false : data.accepting_orders !== false && data.ordering_open !== false;
 
     state.itemMap.clear();
     for (const cat of state.categories) {
@@ -746,4 +761,5 @@ function bindEvents() {
 }
 
 bindEvents();
+registerSW();
 loadMenu();

@@ -1,8 +1,11 @@
-const VERSION = 'tablo-v3';
+const VERSION = 'tablo-v4';
 const STATIC_CACHE = `${VERSION}-static`;
+const NETWORK_TIMEOUT_MS = 4000;
+
 const PRECACHE = [
   '/style.css',
   '/shell.css',
+  '/menu.css',
   '/core.js',
   '/client.js',
   '/staff.js',
@@ -14,10 +17,11 @@ const PRECACHE = [
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];
-const CODE_PATTERN = /^\/(style\.css|shell\.css|core\.js|client\.js|staff\.js|admin\.js|manifest\.json)$/;
+
+const CODE_PATTERN = /^\/(style\.css|shell\.css|menu\.css|core\.js|client\.js|staff\.js|admin\.js|manifest\.json)$/;
 const ASSET_PATTERN = /^\/(favicon\.ico|vendor\/supabase\.js|icons\/[A-Za-z0-9._-]+\.(png|ico|svg))$/;
 const OFFLINE_PAGE =
-  '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hors ligne - Tablo</title></head><body><h1>Vous êtes hors ligne</h1><p>Reconnectez-vous à Internet, puis rechargez la page.</p></body></html>';
+  '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hors ligne - Tablo</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center;color:#111;background:#fafafa}h1{font-size:1.25rem;margin:0 0 8px}p{color:#555;margin:0}</style></head><body><main><h1>Vous êtes hors ligne</h1><p>Reconnectez-vous à Internet, puis rechargez la page.</p></main></body></html>';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -32,28 +36,41 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key))))
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== STATIC_CACHE).map((key) => caches.delete(key)))
+      )
       .then(() => self.clients.claim())
   );
 });
 
 function cacheable(response) {
-  return response && response.ok && response.status === 200 && response.type === 'basic';
+  return Boolean(response && response.ok && response.status === 200 && response.type === 'basic');
+}
+
+function safeCachePut(cache, request, response) {
+  if (!cacheable(response)) return;
+  cache.put(request, response.clone()).catch(() => {});
 }
 
 async function networkFirst(request) {
   const cache = await caches.open(STATIC_CACHE);
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  let timer = null;
+
   try {
-    const response = await Promise.race([
-      fetch(request),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000))
-    ]);
-    if (cacheable(response)) cache.put(request, response.clone());
+    if (controller) {
+      timer = setTimeout(() => controller.abort(), NETWORK_TIMEOUT_MS);
+    }
+    const fetchPromise = controller ? fetch(request, { signal: controller.signal }) : fetch(request);
+    const response = await fetchPromise;
+    safeCachePut(cache, request, response);
     return response;
   } catch (error) {
     const cached = await cache.match(request);
     if (cached) return cached;
-    return fetch(request);
+    return Response.error();
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 
@@ -62,7 +79,7 @@ async function staleWhileRevalidate(request) {
   const cached = await cache.match(request);
   const refresh = fetch(request)
     .then((response) => {
-      if (cacheable(response)) cache.put(request, response.clone());
+      safeCachePut(cache, request, response);
       return response;
     })
     .catch(() => null);
@@ -72,14 +89,22 @@ async function staleWhileRevalidate(request) {
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
+
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/health') return;
+  if (url.pathname === '/sw.js' || url.pathname.startsWith('/api/') || url.pathname === '/health') return;
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request).catch(
-        () => new Response(OFFLINE_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })
+        () =>
+          new Response(OFFLINE_PAGE, {
+            status: 503,
+            headers: {
+              'Content-Type': 'text/html; charset=utf-8',
+              'Cache-Control': 'no-store'
+            }
+          })
       )
     );
     return;
@@ -89,11 +114,22 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request));
     return;
   }
+
   if (ASSET_PATTERN.test(url.pathname)) {
     event.respondWith(staleWhileRevalidate(request));
   }
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'skip-waiting') self.skipWaiting();
+  if (!event || !event.source) return;
+  if (event.source.url) {
+    try {
+      if (new URL(event.source.url).origin !== self.location.origin) return;
+    } catch (_) {
+      return;
+    }
+  }
+  if (event.data === 'skip-waiting') {
+    self.skipWaiting();
+  }
 });

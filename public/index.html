@@ -20,9 +20,10 @@
   <link rel="stylesheet" href="/menu.css">
   <link rel="stylesheet" href="/home.css">
 </head>
-<body>
-  <div id="state-loading" class="state-screen" aria-live="polite">
-    <p class="state-label">Chargement</p>
+<body class="fb-body">
+  <div id="state-loading" class="fb-state" aria-live="polite">
+    <div class="fb-loader" aria-hidden="true"></div>
+    <p class="fb-state__text">Chargement du menu…</p>
   </div>
 
   <div id="state-empty" class="home-shell" hidden>
@@ -98,89 +99,104 @@
     </main>
   </div>
 
-  <div id="state-error" class="state-screen" hidden>
-    <div class="error-box">
-      <h1 id="error-title" class="error-title">Menu indisponible</h1>
-      <p id="error-message" class="error-message">Impossible de charger le menu pour le moment.</p>
-      <button id="btn-retry" type="button" class="btn-primary">Réessayer</button>
-    </div>
+  <div id="state-error" class="fb-state" hidden>
+    <div class="fb-brand-mark" aria-hidden="true">!</div>
+    <h1 id="error-title" class="fb-state__title">Menu indisponible</h1>
+    <p id="error-message" class="fb-state__text">Impossible de charger le menu pour le moment.</p>
+    <button id="btn-retry" type="button" class="fb-btn fb-btn--white">Réessayer</button>
   </div>
 
-  <div id="menu-view" hidden>
-    <header class="menu-hero">
-      <div class="menu-hero-id">
-        <img id="resto-logo" class="resto-logo" alt="Logo du restaurant" hidden>
-        <div id="resto-monogram" class="resto-monogram" aria-hidden="true">R</div>
-        <div class="menu-hero-meta">
-          <h1 id="resto-name" class="resto-name">Restaurant</h1>
-          <span id="table-badge" class="table-badge" hidden></span>
+  <div id="menu-view" class="fb-shell" hidden>
+    <div class="fb-main">
+      <header class="fb-hero">
+        <div class="fb-hero__inner">
+          <div class="fb-hero__logo-wrap">
+            <img id="resto-logo" class="fb-hero__logo" alt="Logo du restaurant" hidden>
+            <div id="resto-monogram" class="fb-hero__monogram" aria-hidden="true">R</div>
+          </div>
+          <h1 id="resto-name" class="fb-hero__name">Restaurant</h1>
+          <span id="table-badge" class="fb-hero__table" hidden></span>
+          <div class="fb-hero__menu-word" aria-hidden="true">
+            <span class="fb-hero__rule"></span>
+            <span class="fb-hero__menu-label">MENU</span>
+            <span class="fb-hero__rule"></span>
+          </div>
+          <p id="mode-notice" class="fb-hero__notice" hidden></p>
         </div>
-      </div>
-      <p id="mode-notice" class="mode-notice" hidden></p>
-    </header>
+      </header>
 
-    <section id="track-banner" class="track-banner" aria-live="polite" hidden>
-      <div class="track-head">
-        <span id="track-status-pill" class="track-status-pill">Reçue</span>
-        <span id="track-meta" class="track-meta"></span>
-        <span id="track-paid" class="track-paid" hidden>Payée</span>
-      </div>
-      <ol class="fb-steps">
-        <li class="fb-step" data-step="new">Reçue</li>
-        <li class="fb-step" data-step="preparing">En cours</li>
-        <li class="fb-step" data-step="ready">Prête</li>
-        <li class="fb-step" data-step="delivered">Servie</li>
-      </ol>
-    </section>
+      <section id="track-banner" class="fb-track-card" aria-live="polite" hidden>
+        <div class="fb-track-card__head">
+          <span class="fb-track-card__title">Suivi de commande</span>
+          <span id="track-status-pill" class="fb-status-pill">Reçue</span>
+        </div>
+        <div class="fb-track-steps">
+          <span class="fb-step" data-step="new">Reçue</span>
+          <span class="fb-step" data-step="preparing">En cours</span>
+          <span class="fb-step" data-step="ready">Prête</span>
+          <span class="fb-step" data-step="delivered">Servie</span>
+        </div>
+        <div class="fb-track-card__foot">
+          <span id="track-meta" class="fb-track-card__meta"></span>
+          <span id="track-paid" class="fb-paid-pill" hidden>Payée</span>
+        </div>
+      </section>
 
-    <nav id="category-bar" class="category-bar" aria-label="Catégories" hidden></nav>
+      <nav id="category-bar" class="fb-cats" aria-label="Catégories" hidden></nav>
 
-    <main id="book-stage" class="book-stage">
-      <div class="book-meta">
-        <span id="book-count" class="book-count">0 plat</span>
-        <span id="book-page-top" class="book-page-top">Page 1 / 1</span>
-      </div>
-      <div id="book-page" class="book-page">
-        <div id="dishes-list" class="dishes-list"></div>
-        <p id="dishes-empty" class="dishes-empty" hidden>Aucun plat dans cette catégorie.</p>
-      </div>
-      <div id="book-controls" class="book-controls" hidden>
-        <button id="btn-prev" type="button" class="book-btn">Précédent</button>
-        <div id="book-dots" class="book-dots"></div>
-        <button id="btn-next" type="button" class="book-btn">Suivant</button>
-      </div>
-    </main>
+      <section class="fb-book-wrap">
+        <div class="fb-book-meta">
+          <span id="book-count">0 plat</span>
+          <span id="book-page-top"></span>
+        </div>
+        <div id="book-stage" class="fb-stage">
+          <div id="book-page" class="fb-page">
+            <div id="dishes-list" class="fb-dishes"></div>
+            <p id="dishes-empty" class="fb-dishes-empty" hidden>Aucun plat dans cette catégorie.</p>
+          </div>
+        </div>
+        <div id="book-controls" class="fb-controls" hidden>
+          <button id="btn-prev" type="button" class="fb-nav-btn">Précédent</button>
+          <div id="book-dots" class="fb-dots"></div>
+          <button id="btn-next" type="button" class="fb-nav-btn fb-nav-btn--primary">Suivant</button>
+        </div>
+      </section>
+    </div>
 
-    <div id="cart-bar" class="cart-bar" hidden>
-      <div class="cart-bar-info">
-        <span id="cart-count" class="cart-count">0</span>
-        <span id="cart-total" class="cart-total">0,00 $</span>
-      </div>
-      <button id="btn-open-cart" type="button" class="btn-primary">Voir la commande</button>
+    <div id="cart-bar" class="fb-cart-bar" hidden>
+      <button id="btn-open-cart" type="button" class="fb-cart-btn">
+        <span id="cart-count" class="fb-cart-btn__count">0</span>
+        <span class="fb-cart-btn__label">Voir la commande</span>
+        <span id="cart-total" class="fb-cart-btn__total">0,00 $</span>
+      </button>
     </div>
   </div>
 
-  <dialog id="dlg-cart" class="dlg-cart">
-    <div class="dlg-cart-head">
-      <h2 id="cart-table-label" class="dlg-cart-title">Commande</h2>
-      <button id="btn-close-cart" type="button" class="btn-secondary">Fermer</button>
-    </div>
-    <div id="cart-items" class="cart-items"></div>
-    <label class="order-note-wrap" for="order-note">
-      <span>Note pour la cuisine</span>
-      <textarea id="order-note" class="order-note" maxlength="300" rows="2" placeholder="Précisions éventuelles"></textarea>
-    </label>
-    <p id="cart-error" class="cart-error" hidden></p>
-    <div class="dlg-cart-foot">
-      <span id="dlg-cart-total" class="dlg-cart-total">0,00 $</span>
-      <div class="dlg-cart-actions">
-        <button id="btn-clear-cart" type="button" class="btn-secondary">Vider</button>
-        <button id="btn-submit-order" type="button" class="btn-primary">Envoyer</button>
+  <dialog id="dlg-cart" class="fb-dialog">
+    <div class="fb-dialog__head">
+      <div>
+        <h2 class="fb-dialog__title">Votre commande</h2>
+        <p id="cart-table-label" class="fb-dialog__sub">Commande</p>
       </div>
+      <button id="btn-close-cart" type="button" class="fb-icon-btn" aria-label="Fermer">✕</button>
+    </div>
+    <div id="cart-items" class="fb-cart-items"></div>
+    <div class="fb-cart-note-wrap">
+      <label class="fb-label" for="order-note">Note pour la cuisine</label>
+      <textarea id="order-note" class="fb-textarea" maxlength="300" rows="2" placeholder="Précisions éventuelles"></textarea>
+    </div>
+    <div class="fb-dialog__foot">
+      <div class="fb-total-row">
+        <span>Total</span>
+        <strong id="dlg-cart-total">0,00 $</strong>
+      </div>
+      <p id="cart-error" class="fb-form-error" hidden></p>
+      <button id="btn-submit-order" type="button" class="fb-btn fb-btn--primary fb-btn--block">Envoyer la commande</button>
+      <button id="btn-clear-cart" type="button" class="fb-link-btn">Vider le panier</button>
     </div>
   </dialog>
 
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="toast" class="fb-toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="/client.js"></script>
   <script type="module" src="/home.js"></script>

@@ -810,3 +810,21 @@ body.shell .menu-list:empty { display: none; }
   body.shell .page-head > .cluster { width: 100%; }
   body.shell .page-head > .cluster .btn { flex: 1; }
 }
+
+.auth, .auth__main, .auth__card { background: var(--brand) !important; color: #fff; }
+.auth__card { box-shadow: none !important; border: 0 !important; }
+.auth__card :is(.auth__title, .auth__sub, .label, .auth__switch, .auth__switch button, .brand, .forgot) { color: #fff; }
+.auth__card :is(.input, .select) { background: #fff; color: var(--ink); }
+.auth__card :is(.btn[type="submit"], .forgot .btn) { background: #fff !important; color: var(--brand) !important; }
+.forgot summary { cursor: pointer; text-align: center; padding: 8px; font-weight: 600; }
+.forgot p { margin-bottom: 12px; }
+.page-head { background: var(--brand); padding: 18px; border-radius: var(--radius-lg); }
+.page-head, .page-head * { color: #fff; }
+.page-head :is(.btn, .input, .select) { background: #fff; color: var(--brand); }
+.page-head .btn * { color: var(--brand); }
+@media (max-width: 720px) {
+  .data-table, .data-table tbody, .data-table tr, .data-table td { display: block; width: 100%; min-width: 0 !important; }
+  .data-table thead { display: none; }
+  .data-table tr { padding: 10px 0; border-bottom: 2px solid var(--brand-softer); }
+  .data-table td { border: 0; padding: 4px 12px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+}

@@ -164,7 +164,7 @@ body.fb-body {
   width: 100%;
   height: 100%;
   border-radius: 19px;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .fb-hero__monogram {
@@ -346,9 +346,9 @@ body.fb-body {
 
 .fb-dish {
   display: grid;
-  grid-template-columns: 98px 1fr;
+  grid-template-columns: 108px 1fr;
   gap: 12px;
-  align-items: stretch;
+  align-items: center;
   padding: 10px;
   border-radius: 18px;
   background: #ffffff;
@@ -376,29 +376,36 @@ body.fb-body {
 
 .fb-dish__media {
   position: relative;
-  width: 98px;
-  height: 98px;
+  width: 108px;
+  height: 120px;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--fb-soft);
+  background: #fff9f9;
+  border: 1px solid var(--fb-line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
   flex-shrink: 0;
 }
 
 .fb-dish__img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   display: block;
   transition: transform 0.35s ease;
 }
 
 .fb-dish:hover .fb-dish__img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 
 .fb-dish__placeholder {
   width: 100%;
   height: 100%;
+  border-radius: 10px;
   display: grid;
   place-items: center;
   background: linear-gradient(135deg, #ffe5e7, #ffd1d5);
@@ -822,7 +829,8 @@ body.fb-body {
   width: 48px;
   height: 48px;
   border-radius: 11px;
-  object-fit: cover;
+  object-fit: contain;
+  padding: 2px;
   background: var(--fb-soft);
   display: grid;
   place-items: center;
@@ -1042,13 +1050,13 @@ body.fb-body {
 
 @media (max-width: 390px) {
   .fb-dish {
-    grid-template-columns: 84px 1fr;
+    grid-template-columns: 90px 1fr;
     gap: 10px;
   }
 
   .fb-dish__media {
-    width: 84px;
-    height: 84px;
+    width: 90px;
+    height: 104px;
   }
 
   .fb-nav-btn {

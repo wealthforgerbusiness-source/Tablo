@@ -4051,3 +4051,72 @@ dialog.dialog[open] {
     display: none !important;
   }
 }
+.receipt-print {
+  display: none;
+}
+
+@media print {
+  body.is-printing-receipt {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.is-printing-receipt > *:not(#receipt-print) {
+    display: none !important;
+  }
+
+  body.is-printing-receipt .receipt-print {
+    display: block !important;
+    width: 78mm;
+    max-width: 100%;
+    margin: 0 auto;
+    padding: 4mm 3mm;
+    color: #000;
+    background: #fff;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  body.is-printing-receipt .receipt__title {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 800;
+    text-align: center;
+  }
+
+  body.is-printing-receipt .receipt__meta {
+    font-size: 11px;
+    text-align: center;
+  }
+
+  body.is-printing-receipt .receipt__line {
+    border-top: 1px dashed #000;
+    margin: 6px 0;
+  }
+
+  body.is-printing-receipt .receipt__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  body.is-printing-receipt .receipt__total {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+
+  body.is-printing-receipt .receipt__note {
+    margin-top: 6px;
+    font-size: 11px;
+  }
+
+  body.is-printing-receipt .receipt__foot {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 11px;
+  }
+}

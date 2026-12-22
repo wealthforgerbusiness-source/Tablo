@@ -1,62 +1,84 @@
-const toggleBtn = document.querySelector('#nav-toggle');
-const closeBtn = document.querySelector('#nav-close');
-const drawer = document.querySelector('#nav-drawer');
-const backdrop = document.querySelector('#nav-backdrop');
-const drawerLinks = document.querySelectorAll('.nav-drawer-link');
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let closeTimer = null;
-
+const toggle = $('#nav-toggle');
+const drawer = $('#nav-drawer');
+const backdrop = $('#nav-backdrop');
 function setOpen(open) {
-  if (!drawer || !backdrop || !toggleBtn) return;
+  drawer.classList.toggle('is-open', open);
+  backdrop.classList.toggle('is-open', open);
+  document.body.classList.toggle('nav-locked', open);
+  toggle.setAttribute('aria-expanded', String(open));
+  if (open) setTimeout(() => $('#nav-close').focus(), 50);
+}
+toggle.addEventListener('click', () => setOpen(true));
+$('#nav-close').addEventListener('click', () => { setOpen(false); toggle.focus(); });
+backdrop.addEventListener('click', () => setOpen(false));
+$$('.h-nav a').forEach((a) => a.addEventListener('click', () => setOpen(false)));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+window.matchMedia('(min-width: 861px)').addEventListener('change', () => setOpen(false));
 
-  if (closeTimer) {
-    clearTimeout(closeTimer);
-    closeTimer = null;
-  }
+const ticket = $('[data-ticket]');
+if (!still) {
+  setInterval(() => {
+    const step = (Number(ticket.dataset.step) + 1) % 4;
+    ticket.dataset.step = step;
+    ticket.querySelector('[data-status]').textContent = ['Reçue', 'En cours', 'Prête', 'Servie'][step];
+  }, 2200);
+}
 
-  if (open) {
-    backdrop.hidden = false;
-    drawer.setAttribute('aria-hidden', 'false');
-    toggleBtn.setAttribute('aria-expanded', 'true');
-    document.body.classList.add('nav-locked');
-    requestAnimationFrame(() => {
-      drawer.classList.add('is-open');
-      backdrop.classList.add('is-open');
+const roles = $('.h-roles');
+const tabs = $$('.h-tabs button');
+const panels = $$('.h-panels article');
+let current = 0;
+let timer = null;
+function show(i) {
+  current = i;
+  tabs.forEach((t, n) => t.setAttribute('aria-pressed', String(n === i)));
+  panels.forEach((p, n) => p.classList.toggle('is-on', n === i));
+}
+tabs.forEach((t, i) => t.addEventListener('click', () => {
+  clearInterval(timer);
+  roles.classList.remove('is-auto');
+  show(i);
+}));
+if (!still) {
+  roles.classList.add('is-auto');
+  timer = setInterval(() => show((current + 1) % tabs.length), 5000);
+}
+
+if (!still && 'IntersectionObserver' in window) {
+  const observer = new IntersectionObserver((entries) => {
+    entries.filter((e) => e.isIntersecting).forEach((e) => {
+      e.target.classList.remove('js-reveal');
+      observer.unobserve(e.target);
     });
-    if (closeBtn) closeBtn.focus();
-  } else {
-    drawer.classList.remove('is-open');
-    backdrop.classList.remove('is-open');
-    drawer.setAttribute('aria-hidden', 'true');
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    document.body.classList.remove('nav-locked');
-    closeTimer = setTimeout(() => {
-      backdrop.hidden = true;
-      closeTimer = null;
-    }, 280);
-    toggleBtn.focus();
-  }
+  }, { threshold: 0.12 });
+  $$('.h-section').forEach((s) => { s.classList.add('h-reveal', 'js-reveal'); observer.observe(s); });
 }
 
-if (toggleBtn && drawer && backdrop) {
-  toggleBtn.addEventListener('click', () => {
-    const isOpen = drawer.classList.contains('is-open');
-    setOpen(!isOpen);
-  });
-
-  if (closeBtn) {
-    closeBtn.addEventListener('click', () => setOpen(false));
-  }
-
-  backdrop.addEventListener('click', () => setOpen(false));
-
-  drawerLinks.forEach((link) => {
-    link.addEventListener('click', () => setOpen(false));
-  });
-
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && drawer.classList.contains('is-open')) {
-      setOpen(false);
-    }
-  });
+let installPrompt = null;
+const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const buttons = $$('[data-install]');
+const help = $('#install-help');
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
+function markInstalled() {
+  buttons.forEach((b) => { b.hidden = true; });
+  help.textContent = 'Tablo est installée sur cet appareil.';
 }
+window.addEventListener('appinstalled', markInstalled);
+if (installed) markInstalled();
+buttons.forEach((b) => b.addEventListener('click', async () => {
+  if (installPrompt) {
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  help.textContent = ios
+    ? 'Sur iPhone ou iPad : ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».'
+    : 'Ouvrez le menu de votre navigateur, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».';
+  $('#installer').scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+}));

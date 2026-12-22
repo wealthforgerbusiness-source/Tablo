@@ -1,0 +1,592 @@
+&lt;!doctype html&gt;
+&lt;html lang=&quot;fr&quot;&gt;
+&lt;head&gt;
+  &lt;meta charset=&quot;utf-8&quot;&gt;
+  &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1, viewport-fit=cover&quot;&gt;
+  &lt;title&gt;Espace restaurant - Tablo&lt;/title&gt;
+  &lt;meta name=&quot;description&quot; content=&quot;Connectez-vous à votre espace Tablo pour gérer les commandes, le menu, les tables et la caisse de votre restaurant.&quot;&gt;
+  &lt;meta name=&quot;robots&quot; content=&quot;noindex, nofollow&quot;&gt;
+  &lt;meta name=&quot;referrer&quot; content=&quot;strict-origin-when-cross-origin&quot;&gt;
+  &lt;meta name=&quot;theme-color&quot; content=&quot;#D40A1C&quot;&gt;
+  &lt;meta name=&quot;color-scheme&quot; content=&quot;light&quot;&gt;
+  &lt;meta name=&quot;format-detection&quot; content=&quot;telephone=no&quot;&gt;
+  &lt;meta name=&quot;apple-mobile-web-app-capable&quot; content=&quot;yes&quot;&gt;
+  &lt;meta name=&quot;mobile-web-app-capable&quot; content=&quot;yes&quot;&gt;
+  &lt;meta name=&quot;apple-mobile-web-app-title&quot; content=&quot;Tablo&quot;&gt;
+  &lt;meta name=&quot;apple-mobile-web-app-status-bar-style&quot; content=&quot;default&quot;&gt;
+  &lt;link rel=&quot;manifest&quot; href=&quot;/manifest.json&quot;&gt;
+  &lt;link rel=&quot;icon&quot; href=&quot;/icons/favicon.ico&quot; sizes=&quot;any&quot;&gt;
+  &lt;link rel=&quot;icon&quot; type=&quot;image/png&quot; sizes=&quot;32x32&quot; href=&quot;/icons/favicon-32.png&quot;&gt;
+  &lt;link rel=&quot;icon&quot; type=&quot;image/png&quot; sizes=&quot;16x16&quot; href=&quot;/icons/favicon-16.png&quot;&gt;
+  &lt;link rel=&quot;apple-touch-icon&quot; sizes=&quot;180x180&quot; href=&quot;/icons/icon-180.png&quot;&gt;
+  &lt;link rel=&quot;apple-touch-icon&quot; sizes=&quot;167x167&quot; href=&quot;/icons/icon-167.png&quot;&gt;
+  &lt;link rel=&quot;apple-touch-icon&quot; sizes=&quot;152x152&quot; href=&quot;/icons/icon-152.png&quot;&gt;
+  &lt;link rel=&quot;apple-touch-icon&quot; sizes=&quot;120x120&quot; href=&quot;/icons/icon-120.png&quot;&gt;
+  &lt;meta property=&quot;og:type&quot; content=&quot;website&quot;&gt;
+  &lt;meta property=&quot;og:site_name&quot; content=&quot;Tablo&quot;&gt;
+  &lt;meta property=&quot;og:locale&quot; content=&quot;fr_FR&quot;&gt;
+  &lt;meta property=&quot;og:title&quot; content=&quot;Tablo - Espace restaurant&quot;&gt;
+  &lt;meta property=&quot;og:description&quot; content=&quot;Commandes en temps réel, menu, tables et caisse pour votre restaurant.&quot;&gt;
+  &lt;meta property=&quot;og:url&quot; content=&quot;%%APP_URL%%/app.html&quot;&gt;
+  &lt;meta property=&quot;og:image&quot; content=&quot;%%OG_IMAGE%%&quot;&gt;
+  &lt;link rel=&quot;stylesheet&quot; href=&quot;/style.css&quot;&gt;
+  &lt;link rel=&quot;modulepreload&quot; href=&quot;/core.js&quot;&gt;
+  &lt;script src=&quot;/vendor/supabase.js&quot; defer&gt;&lt;/script&gt;
+  &lt;script type=&quot;module&quot; src=&quot;/staff.js&quot;&gt;&lt;/script&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;div class=&quot;page-loader&quot; id=&quot;page-loader&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;
+    &lt;img class=&quot;page-loader__mark&quot; src=&quot;/icons/icon-96.png&quot; alt=&quot;Chargement de Tablo&quot; width=&quot;56&quot; height=&quot;56&quot;&gt;
+  &lt;/div&gt;
+
+  &lt;div class=&quot;auth&quot; id=&quot;view-auth&quot; hidden&gt;
+    &lt;aside class=&quot;auth__aside&quot;&gt;
+      &lt;a class=&quot;brand&quot; href=&quot;/&quot; aria-label=&quot;Tablo, accueil&quot;&gt;
+        &lt;img class=&quot;logo-img&quot; src=&quot;/icons/icon-96.png&quot; alt=&quot;&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;
+        &lt;span&gt;Tablo&lt;/span&gt;
+      &lt;/a&gt;
+      &lt;div&gt;
+        &lt;h1 class=&quot;auth__headline&quot;&gt;Votre salle et votre cuisine, enfin synchronisées.&lt;/h1&gt;
+        &lt;ul class=&quot;auth__points&quot;&gt;
+          &lt;li&gt;&lt;span class=&quot;dot&quot;&gt;&lt;span data-icon=&quot;bell&quot; data-size=&quot;18&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;&lt;/span&gt;Chaque commande arrive en temps réel&lt;/li&gt;
+          &lt;li&gt;&lt;span class=&quot;dot&quot;&gt;&lt;span data-icon=&quot;qr&quot; data-size=&quot;18&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;&lt;/span&gt;Un QR code par table, prêt à imprimer&lt;/li&gt;
+          &lt;li&gt;&lt;span class=&quot;dot&quot;&gt;&lt;span data-icon=&quot;wallet&quot; data-size=&quot;18&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;&lt;/span&gt;Une caisse du jour toujours à jour&lt;/li&gt;
+        &lt;/ul&gt;
+      &lt;/div&gt;
+      &lt;span class=&quot;text-sm&quot;&gt;© 2026 Tablo&lt;/span&gt;
+    &lt;/aside&gt;
+
+    <main class="auth__main">
+      <div class="auth__card">
+        <a class="auth__mobile-brand brand" href="/" aria-label="Tablo, accueil">
+          <img class="logo-img" src="/icons/icon-96.png" alt="" width="44" height="44">
+          <span>Tablo</span>
+        </a>
+
+        <section id="panel-login" data-panel="login">
+          <h2 class="auth__title">Connexion</h2>
+          <p class="auth__sub">Accédez à votre espace restaurant.</p>
+          <form id="login-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="login-email">Adresse e-mail</label>
+              <input class="input" id="login-email" name="email" type="email" inputmode="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </div>
+            <div class="field">
+              <label class="label" for="login-password">Mot de passe</label>
+              <div class="input-group">
+                <input class="input" id="login-password" name="password" type="password" autocomplete="current-password" maxlength="72" required>
+                <button class="input-group__action" type="button" data-toggle-password="login-password" aria-controls="login-password" aria-pressed="false" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20" aria-hidden="true"></span></button>
+              </div>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Se connecter</button>
+          </form>
+          <div class="auth__switch">Pas encore de compte ? <button type="button" data-go="register">Créer mon restaurant</button></div>
+          <div class="auth__switch">Vous avez un code d'invitation ? <button type="button" data-go="join">Rejoindre une équipe</button></div>
+        </section>
+
+        <section id="panel-register" data-panel="register" hidden>
+          <h2 class="auth__title">Créer mon restaurant</h2>
+          <p class="auth__sub">Votre restaurant sera validé par notre équipe avant sa mise en ligne.</p>
+          <form id="register-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="reg-name">Nom du restaurant</label>
+              <input class="input" id="reg-name" name="name" type="text" autocomplete="organization" maxlength="80" required>
+            </div>
+            <div class="field">
+              <label class="label" for="reg-owner">Votre nom</label>
+              <input class="input" id="reg-owner" name="ownerName" type="text" autocomplete="name" maxlength="80" required>
+            </div>
+            <div class="field">
+              <label class="label" for="reg-currency">Devise de votre menu</label>
+              <select class="select" id="reg-currency" name="currency">
+                <option value="USD">Dollars américains (USD)</option>
+                <option value="CDF">Francs congolais (CDF)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label class="label" for="reg-email">Adresse e-mail</label>
+              <input class="input" id="reg-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </div>
+            <div class="field">
+              <label class="label" for="reg-password">Mot de passe</label>
+              <div class="input-group">
+                <input class="input" id="reg-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" aria-describedby="reg-hint" required>
+                <button class="input-group__action" type="button" data-toggle-password="reg-password" aria-controls="reg-password" aria-pressed="false" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20" aria-hidden="true"></span></button>
+              </div>
+              <div class="meter" id="reg-meter" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <div class="field__hint" id="reg-hint">10 caractères minimum, avec des lettres et des chiffres.</div>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Créer mon restaurant</button>
+          </form>
+          <div class="auth__switch">Déjà un compte ? <button type="button" data-go="login">Se connecter</button></div>
+        </section>
+
+        <section id="panel-join" data-panel="join" hidden>
+          <h2 class="auth__title">Rejoindre une équipe</h2>
+          <p class="auth__sub">Saisissez le code d'invitation remis par votre gérant.</p>
+          <form id="join-form" class="stack" novalidate>
+            <div class="field">
+              <label class="label" for="join-code">Code d'invitation</label>
+              <input class="input" id="join-code" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="20" placeholder="XXXX-XXXX-XXXX" required>
+            </div>
+            <div class="field">
+              <label class="label" for="join-name">Votre nom</label>
+              <input class="input" id="join-name" name="name" type="text" autocomplete="name" maxlength="80" required>
+            </div>
+            <div class="field">
+              <label class="label" for="join-email">Adresse e-mail</label>
+              <input class="input" id="join-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required>
+            </div>
+            <div class="field">
+              <label class="label" for="join-password">Mot de passe</label>
+              <div class="input-group">
+                <input class="input" id="join-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="72" aria-describedby="join-hint" required>
+                <button class="input-group__action" type="button" data-toggle-password="join-password" aria-controls="join-password" aria-pressed="false" aria-label="Afficher le mot de passe"><span data-icon="eye" data-size="20" aria-hidden="true"></span></button>
+              </div>
+              <div class="meter" id="join-meter" data-level="0" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <div class="field__hint" id="join-hint">10 caractères minimum, avec des lettres et des chiffres.</div>
+            </div>
+            <div class="form-error" data-form-error role="alert" hidden></div>
+            <button class="btn btn--primary btn--lg btn--block" type="submit">Rejoindre l'équipe</button>
+          </form>
+          <div class="auth__switch">Déjà un compte ? <button type="button" data-go="login">Se connecter</button></div>
+        </section>
+
+        <section id="panel-success" data-panel="success" class="center" hidden>
+          <div class="success-mark"><span data-icon="check" data-size="34" aria-hidden="true"></span></div>
+          <h2 class="auth__title">Compte créé</h2>
+          <p class="auth__sub" id="success-text">Connexion en cours...</p>
+        </section>
+      </div>
+    </main>
+  &lt;/div&gt;
+
+  &lt;div class=&quot;app&quot; id=&quot;view-app&quot; hidden&gt;
+    &lt;aside class=&quot;sidebar&quot; id=&quot;sidebar&quot; aria-label=&quot;Navigation principale&quot;&gt;
+      &lt;a class=&quot;brand&quot; href=&quot;/app.html&quot; aria-label=&quot;Tablo, espace restaurant&quot;&gt;
+        &lt;img class=&quot;logo-img&quot; src=&quot;/icons/icon-96.png&quot; alt=&quot;&quot; width=&quot;38&quot; height=&quot;38&quot;&gt;
+        &lt;span&gt;Tablo&lt;/span&gt;
+      &lt;/a&gt;
+      &lt;div class=&quot;user-chip&quot;&gt;
+        &lt;img class=&quot;logo-img&quot; id=&quot;side-logo&quot; src=&quot;/icons/icon-96.png&quot; alt=&quot;&quot; width=&quot;40&quot; height=&quot;40&quot;&gt;
+        &lt;div class=&quot;grow&quot;&gt;
+          &lt;div class=&quot;text-strong truncate&quot; id=&quot;side-restaurant&quot;&gt;&lt;/div&gt;
+          &lt;span class=&quot;badge&quot; id=&quot;side-state&quot;&gt;&lt;/span&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+      &lt;nav class=&quot;sidebar__nav&quot; id=&quot;sidebar-nav&quot; aria-label=&quot;Sections principales&quot;&gt;&lt;/nav&gt;
+      &lt;div class=&quot;sidebar__foot&quot;&gt;
+        &lt;button class=&quot;btn btn--secondary btn--sm btn--block&quot; id=&quot;install-side&quot; type=&quot;button&quot; hidden&gt;Installer l&#39;application&lt;/button&gt;
+        &lt;div class=&quot;user-chip&quot;&gt;
+          &lt;span class=&quot;avatar&quot; id=&quot;user-avatar&quot; aria-hidden=&quot;true&quot;&gt;T&lt;/span&gt;
+          &lt;div class=&quot;grow&quot;&gt;
+            &lt;div class=&quot;text-strong truncate&quot; id=&quot;user-name&quot;&gt;&lt;/div&gt;
+            &lt;div class=&quot;text-xs text-muted&quot; id=&quot;user-role&quot;&gt;&lt;/div&gt;
+          &lt;/div&gt;
+          &lt;button class=&quot;btn btn--ghost btn--icon btn--sm&quot; id=&quot;logout-side&quot; type=&quot;button&quot; aria-label=&quot;Se déconnecter&quot;&gt;&lt;span data-icon=&quot;logout&quot; data-size=&quot;18&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;&lt;/button&gt;
+        &lt;/div&gt;
+      &lt;/div&gt;
+    &lt;/aside&gt;
+
+    <div class="grow">
+      <header class="topbar">
+        <a class="topbar__brand brand" href="/app.html" aria-label="Tablo, espace restaurant">
+          <img class="logo-img" src="/icons/icon-96.png" alt="" width="30" height="30">
+        </a>
+        <button class="nav-toggle" id="app-nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-haspopup="dialog" aria-controls="app-drawer">
+          <span class="nav-toggle__bar" aria-hidden="true"></span>
+          <span class="nav-toggle__bar" aria-hidden="true"></span>
+          <span class="nav-toggle__bar" aria-hidden="true"></span>
+        </button>
+        <h1 class="topbar__title grow truncate" id="topbar-title">Commandes</h1>
+        <span class="live" id="live-indicator" role="status" aria-live="polite">En direct</span>
+        <button class="btn btn--ghost btn--icon" id="sound-toggle" type="button" aria-pressed="true" aria-label="Alerte sonore activée"><span data-icon="bell" data-size="20" aria-hidden="true"></span></button>
+      </header>
+
+      <main class="app__main" id="main">
+        <div class="stack" id="banner-zone">
+          <div class="banner banner--grace" id="banner-grace" role="status" hidden>
+            <span data-icon="alert" data-size="20" aria-hidden="true"></span>
+            <div><strong>Abonnement expiré : période de grâce</strong><span id="banner-grace-text"></span></div>
+          </div>
+          <div class="banner banner--blocked" id="banner-blocked" role="alert" hidden>
+            <span data-icon="lock" data-size="20" aria-hidden="true"></span>
+            <div>
+              <strong id="banner-blocked-title">Restaurant bloqué</strong>
+              <span id="banner-blocked-text">Les données restent visibles, mais les commandes et les modifications sont désactivées.</span>
+              <button class="btn btn--danger btn--sm mt-1" id="banner-pay" type="button" hidden>Renouveler l'abonnement</button>
+            </div>
+          </div>
+          <div class="banner banner--ok" id="banner-paid" role="status" hidden>
+            <span data-icon="check" data-size="20" aria-hidden="true"></span>
+            <div><strong>Paiement reçu</strong><span id="banner-paid-text">Votre abonnement est à jour.</span></div>
+          </div>
+          <div class="hint-card" id="install-card" hidden>
+            <div class="hint-card__icon"><span data-icon="phone" data-size="22" aria-hidden="true"></span></div>
+            <div class="grow">
+              <strong>Installer Tablo sur iPhone</strong>
+              <p class="text-sm text-muted">Dans Safari, touchez le bouton Partager, puis « Sur l'écran d'accueil ». Le logo Tablo apparaîtra sur votre écran.</p>
+              <button class="btn btn--ghost btn--sm mt-1" id="install-dismiss" type="button">Plus tard</button>
+            </div>
+          </div>
+        </div>
+
+        <section id="state-pending" data-state="pending" hidden>
+          <div class="empty">
+            <div class="empty__icon"><span data-icon="clock" data-size="28" aria-hidden="true"></span></div>
+            <h3>Votre restaurant est en cours de validation</h3>
+            <p>Notre équipe vérifie votre inscription. Vous pourrez configurer votre menu dès qu'elle sera acceptée.</p>
+            <button class="btn btn--secondary" id="pending-refresh" type="button"><span data-icon="refresh" data-size="18" aria-hidden="true"></span>Actualiser le statut</button>
+          </div>
+        </section>
+
+        <section id="state-rejected" data-state="rejected" hidden>
+          <div class="empty">
+            <div class="empty__icon"><span data-icon="alert" data-size="28" aria-hidden="true"></span></div>
+            <h3>Inscription refusée</h3>
+            <p>Votre restaurant n'a pas été accepté. Contactez l'équipe Tablo pour en savoir plus.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="orders" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Commandes</h1>
+              <p class="text-muted text-sm" id="orders-subtitle">Aujourd'hui</p>
+            </div>
+            <div class="segmented" id="orders-filter" role="tablist" aria-label="Filtrer par statut">
+              <button type="button" class="is-active" role="tab" aria-selected="true" data-filter="new">Nouvelles<span class="count" id="filter-count-new">0</span></button>
+              <button type="button" role="tab" aria-selected="false" data-filter="preparing">En cours<span class="count" id="filter-count-preparing">0</span></button>
+              <button type="button" role="tab" aria-selected="false" data-filter="delivered">Livrées<span class="count" id="filter-count-delivered">0</span></button>
+            </div>
+          </div>
+          <div class="board" id="board" data-mobile-filter="new">
+            <div class="board__col" data-col="new">
+              <div class="board__head"><span>Nouvelles</span><span class="count" id="count-new">0</span></div>
+              <div class="stack" id="list-new"></div>
+            </div>
+            <div class="board__col" data-col="preparing">
+              <div class="board__head"><span>En préparation</span><span class="count" id="count-preparing">0</span></div>
+              <div class="stack" id="list-preparing"></div>
+            </div>
+            <div class="board__col" data-col="delivered">
+              <div class="board__head"><span>Livrées</span><span class="count" id="count-delivered">0</span></div>
+              <div class="stack" id="list-delivered"></div>
+            </div>
+          </div>
+          <div class="empty" id="orders-empty" hidden>
+            <div class="empty__icon"><span data-icon="list" data-size="28" aria-hidden="true"></span></div>
+            <h3>Aucune commande pour le moment</h3>
+            <p>Les nouvelles commandes apparaîtront ici en direct, avec une alerte sonore.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="tables" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Tables</h1>
+              <p class="text-muted text-sm">Suivi des commandes et des paiements par table, aujourd'hui.</p>
+            </div>
+          </div>
+          <div class="table-grid" id="table-grid"></div>
+          <div class="empty" id="tables-empty" hidden>
+            <div class="empty__icon"><span data-icon="grid" data-size="28" aria-hidden="true"></span></div>
+            <h3>Aucune table</h3>
+            <p>Le gérant doit d'abord créer les tables dans la section « Tables et QR ».</p>
+          </div>
+        </section>
+
+        <section data-panel-view="cash" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Caisse & ventes</h1>
+              <p class="text-muted text-sm" id="cash-date"></p>
+            </div>
+            <div class="cluster">
+              <div class="segmented" id="cash-mode" role="tablist" aria-label="Période">
+                <button type="button" class="is-active" role="tab" aria-selected="true" data-cash-mode="day">Aujourd'hui</button>
+                <button type="button" role="tab" aria-selected="false" data-cash-mode="month">Par mois</button>
+              </div>
+              <input class="input" id="cash-month" type="month" aria-label="Choisir le mois" hidden>
+              <span class="live" id="cash-live">En direct</span>
+            </div>
+          </div>
+          <div class="stats-grid">
+            <div class="stat"><div class="stat__label">Commandes</div><div class="stat__value" id="stat-orders">0</div></div>
+            <div class="stat"><div class="stat__label">Total des ventes</div><div class="stat__value" id="stat-total">0</div></div>
+            <div class="stat stat--accent"><div class="stat__label">Total encaissé</div><div class="stat__value" id="stat-paid">0</div></div>
+            <div class="stat"><div class="stat__label">Reste à payer</div><div class="stat__value" id="stat-remaining">0</div></div>
+          </div>
+          <div class="card card--pad mt-2">
+            <div class="row row--between"><strong>Encaissement</strong><span class="text-sm text-muted" id="cash-percent">0 %</span></div>
+            <div class="progress mt-1"><div class="progress__bar" id="cash-progress"></div></div>
+          </div>
+          <div class="card mt-2">
+            <div class="card__header row row--between">
+              <h2 class="card__title">Détail des plats vendus</h2>
+              <strong class="text-sm" id="cash-items-total">0 plat</strong>
+            </div>
+            <div class="card__body">
+              <div class="list" id="cash-items-list"></div>
+              <p class="text-sm text-muted" id="cash-items-empty" hidden>Aucun plat vendu sur cette période.</p>
+            </div>
+          </div>
+        </section>
+
+        <section data-panel-view="menu" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Menu</h1>
+              <p class="text-muted text-sm">Catégories, plats, prix, photos et disponibilité.</p>
+            </div>
+            <div class="cluster">
+              <button class="btn btn--secondary" id="menu-add-category" type="button"><span data-icon="plus" data-size="18" aria-hidden="true"></span>Catégorie</button>
+              <button class="btn btn--primary" id="menu-save" type="button">Enregistrer le menu</button>
+            </div>
+          </div>
+          <div class="banner banner--pending" id="menu-dirty" role="status" hidden>
+            <span data-icon="info" data-size="20" aria-hidden="true"></span>
+            <div><strong>Modifications non enregistrées</strong>Pensez à enregistrer le menu pour qu'il soit visible par vos clients.</div>
+          </div>
+          <div class="card card--pad mt-2">
+            <div class="form-grid form-grid--2">
+              <div class="field">
+                <label class="label" for="menu-currency">Devise des prix</label>
+                <select class="select" id="menu-currency">
+                  <option value="USD">Dollars américains (USD)</option>
+                  <option value="CDF">Francs congolais (CDF)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="stack mt-2" id="menu-editor"></div>
+          <div class="empty" id="menu-editor-empty" hidden>
+            <div class="empty__icon"><span data-icon="utensils" data-size="28" aria-hidden="true"></span></div>
+            <h3>Votre menu est vide</h3>
+            <p>Créez une première catégorie, par exemple « Plats », puis ajoutez vos plats.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="qr" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Tables et QR codes</h1>
+              <p class="text-muted text-sm">Un QR code et un jeton secret par table.</p>
+            </div>
+            <div class="cluster no-print">
+              <button class="btn btn--secondary" id="qr-print" type="button"><span data-icon="download" data-size="18" aria-hidden="true"></span>Imprimer</button>
+              <button class="btn btn--primary" id="tables-add" type="button"><span data-icon="plus" data-size="18" aria-hidden="true"></span>Ajouter des tables</button>
+            </div>
+          </div>
+          <div class="notice no-print">
+            <span data-icon="info" data-size="20" aria-hidden="true"></span>
+            <div>Imprimez chaque QR code et placez-le sur la bonne table. Si un QR code est copié ou perdu, régénérez le jeton de cette table : l'ancien code cessera de fonctionner.</div>
+          </div>
+          <div class="qr-grid mt-2" id="qr-grid"></div>
+          <div class="empty" id="qr-empty" hidden>
+            <div class="empty__icon"><span data-icon="qr" data-size="28" aria-hidden="true"></span></div>
+            <h3>Aucune table</h3>
+            <p>Ajoutez vos tables pour générer leurs QR codes.</p>
+          </div>
+        </section>
+
+        <section data-panel-view="team" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Équipe</h1>
+              <p class="text-muted text-sm">Serveurs et cuisiniers de votre restaurant.</p>
+            </div>
+            <button class="btn btn--primary" id="invite-open" type="button"><span data-icon="plus" data-size="18" aria-hidden="true"></span>Inviter</button>
+          </div>
+          <div class="card">
+            <div class="card__header"><h2 class="card__title">Membres</h2></div>
+            <div class="card__body"><div class="list" id="team-list"></div></div>
+          </div>
+          <div class="card mt-2">
+            <div class="card__header"><h2 class="card__title">Invitations en attente</h2></div>
+            <div class="card__body">
+              <div class="list" id="invite-list"></div>
+              <p class="text-sm text-muted" id="invite-empty" hidden>Aucune invitation en attente.</p>
+            </div>
+          </div>
+        </section>
+
+        <section data-panel-view="billing" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Abonnement</h1>
+              <p class="text-muted text-sm">Paiement mensuel sécurisé par SasPay.</p>
+            </div>
+          </div>
+          <div class="grid grid--2">
+            <div class="card card--pad stack">
+              <div class="row row--between"><strong>Statut</strong><span class="badge" id="billing-badge"></span></div>
+              <div class="stat__value" id="billing-price"></div>
+              <p class="text-muted text-sm" id="billing-until"></p>
+              <div class="cluster">
+                <button class="btn btn--primary" id="pay-usd" type="button">Payer en dollars (USD)</button>
+                <button class="btn btn--secondary" id="pay-cdf" type="button" hidden>Payer en francs congolais</button>
+                <button class="btn btn--ghost" id="billing-refresh" type="button"><span data-icon="refresh" data-size="18" aria-hidden="true"></span>Vérifier mon paiement</button>
+              </div>
+              <p class="text-xs text-muted">Vous serez redirigé vers la page de paiement sécurisée SasPay (Mobile Money ou carte). Votre abonnement est prolongé dès la confirmation.</p>
+            </div>
+            <div class="card">
+              <div class="card__header"><h2 class="card__title">Historique des paiements</h2></div>
+              <div class="card__body">
+                <div class="list" id="billing-history"></div>
+                <p class="text-sm text-muted" id="billing-empty" hidden>Aucun paiement pour le moment.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section data-panel-view="settings" hidden>
+          <div class="page-head">
+            <div>
+              <h1>Mon restaurant</h1>
+              <p class="text-muted text-sm">Nom, logo et lien de votre menu.</p>
+            </div>
+          </div>
+          <div class="grid grid--2">
+            <form class="card card--pad stack" id="settings-form" novalidate>
+              <div class="row">
+                <label class="uploader" id="logo-uploader" for="logo-input">
+                  <span data-icon="image" data-size="26" aria-hidden="true"></span>
+                  <input type="file" id="logo-input" accept="image/jpeg,image/png,image/webp" aria-label="Choisir un logo">
+                </label>
+                <div class="grow">
+                  <strong>Logo du restaurant</strong>
+                  <p class="text-sm text-muted">Affiché à l'ouverture du menu et dans l'aperçu de partage. JPG, PNG ou WebP.</p>
+                </div>
+              </div>
+              <div class="field">
+                <label class="label" for="settings-name">Nom du restaurant</label>
+                <input class="input" id="settings-name" name="name" type="text" maxlength="80" required>
+              </div>
+              <div class="form-error" data-form-error role="alert" hidden></div>
+              <button class="btn btn--primary" type="submit">Enregistrer</button>
+            </form>
+            <div class="card card--pad stack">
+              <strong>Lien public du menu</strong>
+              <p class="text-sm text-muted">Sans QR code de table, le menu est consultable mais la commande reste fermée.</p>
+              <div class="input-group">
+                <input class="input" id="menu-link" type="text" readonly aria-label="Lien du menu">
+                <button class="input-group__action" id="copy-link" type="button" aria-label="Copier le lien"><span data-icon="copy" data-size="20" aria-hidden="true"></span></button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <nav class="mobile-tabs" id="mobile-tabs" aria-label="Navigation principale mobile">
+      <button class="mobile-tabs__item" type="button" data-view="orders">
+        <span class="mobile-tabs__icon" data-icon="list" data-size="21" aria-hidden="true"></span>
+        <span class="mobile-tabs__label">Commandes</span>
+        <span class="mobile-tabs__badge" id="tab-badge-orders" aria-live="polite" aria-atomic="true" hidden>0</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="tables">
+        <span class="mobile-tabs__icon" data-icon="grid" data-size="21" aria-hidden="true"></span>
+        <span class="mobile-tabs__label">Tables</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="cash">
+        <span class="mobile-tabs__icon" data-icon="wallet" data-size="21" aria-hidden="true"></span>
+        <span class="mobile-tabs__label">Caisse</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" data-view="menu">
+        <span class="mobile-tabs__icon" data-icon="utensils" data-size="21" aria-hidden="true"></span>
+        <span class="mobile-tabs__label">Menu</span>
+      </button>
+      <button class="mobile-tabs__item" type="button" id="mobile-tabs-more" aria-label="Plus d'options" aria-expanded="false" aria-haspopup="dialog" aria-controls="app-drawer">
+        <span class="mobile-tabs__icon" aria-hidden="true">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="2"></circle>
+            <circle cx="12" cy="12" r="2"></circle>
+            <circle cx="19" cy="12" r="2"></circle>
+          </svg>
+        </span>
+        <span class="mobile-tabs__label">Plus</span>
+      </button>
+    </nav>
+  &lt;/div&gt;
+
+  &lt;div class=&quot;drawer-overlay&quot; id=&quot;app-overlay&quot; hidden&gt;&lt;/div&gt;
+  &lt;aside class=&quot;drawer&quot; id=&quot;app-drawer&quot; data-side=&quot;bottom&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; aria-label=&quot;Menu complémentaire&quot; hidden&gt;
+    &lt;div class=&quot;drawer__header&quot;&gt;
+      &lt;a class=&quot;brand&quot; href=&quot;/app.html&quot; aria-label=&quot;Tablo, espace restaurant&quot;&gt;
+        &lt;img class=&quot;logo-img&quot; src=&quot;/icons/icon-96.png&quot; alt=&quot;&quot; width=&quot;36&quot; height=&quot;36&quot;&gt;
+        &lt;span&gt;Tablo&lt;/span&gt;
+      &lt;/a&gt;
+      &lt;button class=&quot;btn btn--ghost btn--icon&quot; id=&quot;app-drawer-close&quot; type=&quot;button&quot; aria-label=&quot;Fermer le menu&quot;&gt;&lt;span data-icon=&quot;x&quot; data-size=&quot;22&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;&lt;/button&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;drawer__body&quot;&gt;
+      &lt;nav class=&quot;drawer__nav&quot; id=&quot;drawer-nav&quot; aria-label=&quot;Navigation secondaire&quot;&gt;&lt;/nav&gt;
+    &lt;/div&gt;
+    &lt;div class=&quot;drawer__footer&quot;&gt;
+      &lt;button class=&quot;btn btn--secondary btn--block&quot; id=&quot;install-drawer&quot; type=&quot;button&quot; hidden&gt;Installer l&#39;application&lt;/button&gt;
+      &lt;button class=&quot;btn btn--ghost btn--block&quot; id=&quot;logout-drawer&quot; type=&quot;button&quot;&gt;&lt;span data-icon=&quot;logout&quot; data-size=&quot;18&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;Se déconnecter&lt;/button&gt;
+    &lt;/div&gt;
+  &lt;/aside&gt;
+
+  &lt;dialog class=&quot;dialog&quot; id=&quot;dlg-tables&quot; aria-labelledby=&quot;dlg-tables-title&quot;&gt;
+    &lt;form class=&quot;dialog__body&quot; id=&quot;form-tables&quot; novalidate&gt;
+      &lt;h2 class=&quot;dialog__title&quot; id=&quot;dlg-tables-title&quot;&gt;Ajouter des tables&lt;/h2&gt;
+      &lt;p class=&quot;dialog__text&quot;&gt;Les numéros continuent après votre dernière table. Chaque table reçoit son QR code.&lt;/p&gt;
+      &lt;div class=&quot;field mt-2&quot;&gt;
+        &lt;label class=&quot;label&quot; for=&quot;tables-count&quot;&gt;Nombre de tables à créer&lt;/label&gt;
+        &lt;input class=&quot;input&quot; id=&quot;tables-count&quot; name=&quot;count&quot; type=&quot;number&quot; min=&quot;1&quot; max=&quot;50&quot; step=&quot;1&quot; value=&quot;5&quot; inputmode=&quot;numeric&quot; required&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;form-error mt-2&quot; data-form-error role=&quot;alert&quot; hidden&gt;&lt;/div&gt;
+      &lt;div class=&quot;dialog__actions&quot;&gt;
+        &lt;button class=&quot;btn btn--ghost&quot; type=&quot;button&quot; data-close&gt;Annuler&lt;/button&gt;
+        &lt;button class=&quot;btn btn--primary&quot; type=&quot;submit&quot;&gt;Créer les tables&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;
+
+  &lt;dialog class=&quot;dialog&quot; id=&quot;dlg-invite&quot; aria-labelledby=&quot;dlg-invite-title&quot;&gt;
+    &lt;form class=&quot;dialog__body&quot; id=&quot;form-invite&quot; novalidate&gt;
+      &lt;h2 class=&quot;dialog__title&quot; id=&quot;dlg-invite-title&quot;&gt;Inviter un membre&lt;/h2&gt;
+      &lt;p class=&quot;dialog__text&quot;&gt;Le code est à usage unique et expire dans 48 heures.&lt;/p&gt;
+      &lt;div id=&quot;invite-form-zone&quot;&gt;
+        &lt;div class=&quot;field mt-2&quot;&gt;
+          &lt;label class=&quot;label&quot; for=&quot;invite-role&quot;&gt;Rôle&lt;/label&gt;
+          &lt;select class=&quot;select&quot; id=&quot;invite-role&quot; name=&quot;role&quot;&gt;
+            &lt;option value=&quot;waiter&quot;&gt;Serveur : voit les commandes, marque livré et payé&lt;/option&gt;
+            &lt;option value=&quot;kitchen&quot;&gt;Cuisine : voit les commandes, passe en préparation&lt;/option&gt;
+          &lt;/select&gt;
+        &lt;/div&gt;
+        &lt;div class=&quot;form-error mt-2&quot; data-form-error role=&quot;alert&quot; hidden&gt;&lt;/div&gt;
+      &lt;/div&gt;
+      &lt;div id=&quot;invite-result&quot; hidden&gt;
+        &lt;div class=&quot;code-box mt-2&quot;&gt;&lt;span id=&quot;invite-code&quot;&gt;&lt;/span&gt;&lt;button class=&quot;btn btn--light btn--sm&quot; id=&quot;invite-copy&quot; type=&quot;button&quot;&gt;&lt;span data-icon=&quot;copy&quot; data-size=&quot;16&quot; aria-hidden=&quot;true&quot;&gt;&lt;/span&gt;Copier&lt;/button&gt;&lt;/div&gt;
+        &lt;p class=&quot;text-sm text-muted mt-1&quot; id=&quot;invite-result-text&quot;&gt;Transmettez ce code à la personne. Il ne sera plus affiché après fermeture.&lt;/p&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;dialog__actions&quot;&gt;
+        &lt;button class=&quot;btn btn--ghost&quot; type=&quot;button&quot; data-close&gt;Fermer&lt;/button&gt;
+        &lt;button class=&quot;btn btn--primary&quot; id=&quot;invite-submit&quot; type=&quot;submit&quot;&gt;Générer le code&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;
+
+  &lt;dialog class=&quot;dialog&quot; id=&quot;dlg-label&quot; aria-labelledby=&quot;dlg-label-title&quot;&gt;
+    &lt;form class=&quot;dialog__body&quot; id=&quot;form-label&quot; novalidate&gt;
+      &lt;h2 class=&quot;dialog__title&quot; id=&quot;dlg-label-title&quot;&gt;Nom de la table&lt;/h2&gt;
+      &lt;p class=&quot;dialog__text&quot; id=&quot;dlg-label-text&quot;&gt;Ajoutez un nom facultatif, par exemple « Terrasse ».&lt;/p&gt;
+      &lt;div class=&quot;field mt-2&quot;&gt;
+        &lt;label class=&quot;label&quot; for=&quot;label-input&quot;&gt;Nom affiché&lt;/label&gt;
+        &lt;input class=&quot;input&quot; id=&quot;label-input&quot; name=&quot;label&quot; type=&quot;text&quot; maxlength=&quot;40&quot; autocomplete=&quot;off&quot;&gt;
+      &lt;/div&gt;
+      &lt;div class=&quot;form-error mt-2&quot; data-form-error role=&quot;alert&quot; hidden&gt;&lt;/div&gt;
+      &lt;div class=&quot;dialog__actions&quot;&gt;
+        &lt;button class=&quot;btn btn--ghost&quot; type=&quot;button&quot; data-close&gt;Annuler&lt;/button&gt;
+        &lt;button class=&quot;btn btn--primary&quot; type=&quot;submit&quot;&gt;Enregistrer&lt;/button&gt;
+      &lt;/div&gt;
+    &lt;/form&gt;
+  &lt;/dialog&gt;
+
+  &lt;section class=&quot;receipt-print&quot; id=&quot;receipt-print&quot; aria-hidden=&quot;true&quot;&gt;&lt;/section&gt;
+&lt;/body&gt;
+&lt;/html&gt;

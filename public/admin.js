@@ -566,6 +566,7 @@ async function refreshMembers() {
             el('span', { class: 'text-strong truncate', text: member.displayName }),
             el('span', { class: 'text-xs text-muted truncate', text: `${MEMBER_ROLES[member.role] || member.role} · ${member.email}` })
           ),
+          button('Mot de passe', 'btn--primary', () => resetPassword(restaurant, member)),
           member.role === 'owner'
             ? el('span', { class: 'badge badge--plain', text: 'Gérant' })
             : button('Supprimer', 'btn--danger', () => deleteMember(restaurant, member))
@@ -576,6 +577,21 @@ async function refreshMembers() {
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
     return false;
+  }
+}
+
+async function resetPassword(restaurant, member) {
+  const password = window.prompt(`Nouveau mot de passe pour ${member.email} (10 caractères minimum, lettres et chiffres)`);
+  if (!password) return;
+  if (password.length < 10 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+    toast('10 caractères minimum, avec des lettres et des chiffres.', { type: 'error' });
+    return;
+  }
+  try {
+    await adminApi(`/api/admin/restaurants/${restaurant.id}/members/${member.userId}/password`, { method: 'POST', body: { password } });
+    toast('Mot de passe modifié.', { type: 'success' });
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
   }
 }
 

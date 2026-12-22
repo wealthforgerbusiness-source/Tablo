@@ -99,14 +99,88 @@
   </div>
 
   <div id="state-error" class="state-screen" hidden>
-    <p class="state-label">Impossible de charger le menu.</p>
+    <div class="error-box">
+      <h1 id="error-title" class="error-title">Menu indisponible</h1>
+      <p id="error-message" class="error-message">Impossible de charger le menu pour le moment.</p>
+      <button id="btn-retry" type="button" class="btn-primary">Réessayer</button>
+    </div>
   </div>
 
-  <div id="menu-view" hidden></div>
+  <div id="menu-view" hidden>
+    <header class="menu-hero">
+      <div class="menu-hero-id">
+        <img id="resto-logo" class="resto-logo" alt="Logo du restaurant" hidden>
+        <div id="resto-monogram" class="resto-monogram" aria-hidden="true">R</div>
+        <div class="menu-hero-meta">
+          <h1 id="resto-name" class="resto-name">Restaurant</h1>
+          <span id="table-badge" class="table-badge" hidden></span>
+        </div>
+      </div>
+      <p id="mode-notice" class="mode-notice" hidden></p>
+    </header>
 
-  <div id="track-banner" hidden></div>
+    <section id="track-banner" class="track-banner" aria-live="polite" hidden>
+      <div class="track-head">
+        <span id="track-status-pill" class="track-status-pill">Reçue</span>
+        <span id="track-meta" class="track-meta"></span>
+        <span id="track-paid" class="track-paid" hidden>Payée</span>
+      </div>
+      <ol class="fb-steps">
+        <li class="fb-step" data-step="new">Reçue</li>
+        <li class="fb-step" data-step="preparing">En cours</li>
+        <li class="fb-step" data-step="ready">Prête</li>
+        <li class="fb-step" data-step="delivered">Servie</li>
+      </ol>
+    </section>
 
-  <dialog id="dlg-cart"></dialog>
+    <nav id="category-bar" class="category-bar" aria-label="Catégories" hidden></nav>
+
+    <main id="book-stage" class="book-stage">
+      <div class="book-meta">
+        <span id="book-count" class="book-count">0 plat</span>
+        <span id="book-page-top" class="book-page-top">Page 1 / 1</span>
+      </div>
+      <div id="book-page" class="book-page">
+        <div id="dishes-list" class="dishes-list"></div>
+        <p id="dishes-empty" class="dishes-empty" hidden>Aucun plat dans cette catégorie.</p>
+      </div>
+      <div id="book-controls" class="book-controls" hidden>
+        <button id="btn-prev" type="button" class="book-btn">Précédent</button>
+        <div id="book-dots" class="book-dots"></div>
+        <button id="btn-next" type="button" class="book-btn">Suivant</button>
+      </div>
+    </main>
+
+    <div id="cart-bar" class="cart-bar" hidden>
+      <div class="cart-bar-info">
+        <span id="cart-count" class="cart-count">0</span>
+        <span id="cart-total" class="cart-total">0,00 $</span>
+      </div>
+      <button id="btn-open-cart" type="button" class="btn-primary">Voir la commande</button>
+    </div>
+  </div>
+
+  <dialog id="dlg-cart" class="dlg-cart">
+    <div class="dlg-cart-head">
+      <h2 id="cart-table-label" class="dlg-cart-title">Commande</h2>
+      <button id="btn-close-cart" type="button" class="btn-secondary">Fermer</button>
+    </div>
+    <div id="cart-items" class="cart-items"></div>
+    <label class="order-note-wrap" for="order-note">
+      <span>Note pour la cuisine</span>
+      <textarea id="order-note" class="order-note" maxlength="300" rows="2" placeholder="Précisions éventuelles"></textarea>
+    </label>
+    <p id="cart-error" class="cart-error" hidden></p>
+    <div class="dlg-cart-foot">
+      <span id="dlg-cart-total" class="dlg-cart-total">0,00 $</span>
+      <div class="dlg-cart-actions">
+        <button id="btn-clear-cart" type="button" class="btn-secondary">Vider</button>
+        <button id="btn-submit-order" type="button" class="btn-primary">Envoyer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
   <script type="module" src="/client.js"></script>
   <script type="module" src="/home.js"></script>

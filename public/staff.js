@@ -138,6 +138,21 @@ function aggregateItemsFromOrders(ordersList) {
   return { orders_count: ordersCount, total_amount: totalAmount, paid_amount: paidAmount, items };
 }
 
+function renderDays(list) {
+  if (cashMode !== 'month' || !cashMonthReport || !Array.isArray(cashMonthReport.days)) return;
+  if (cashMonthReport.days.length) list.append(el('div', { class: 'list-item text-strong', text: 'Historique par jour' }));
+  for (const day of cashMonthReport.days) {
+    list.append(
+      el(
+        'details',
+        { class: 'list-item' },
+        el('summary', { text: `${day.date.split('-').reverse().join('/')} · ${day.orders} commande(s) · ${money(day.total)}` }),
+        Object.entries(day.dishes).map(([name, qty]) => el('div', { class: 'text-xs', text: `${qty} × ${name}` }))
+      )
+    );
+  }
+}
+
 function renderSoldItems(items, grandTotal) {
   const list = $('#cash-items-list');
   const empty = $('#cash-items-empty');
@@ -164,6 +179,7 @@ function renderSoldItems(items, grandTotal) {
       )
     );
   }
+  renderDays(list);
 }
 
 async function loadMonthlySales(monthKey) {

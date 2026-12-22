@@ -1,10 +1,11 @@
-const VERSION = 'tablo-v6';
+const VERSION = 'tablo-v7';
 const STATIC_CACHE = `${VERSION}-static`;
 const NETWORK_TIMEOUT_MS = 4000;
 
 const PRECACHE = [
   '/style.css',
   '/shell.css',
+  '/red.css',
   '/menu.css',
   '/home.css',
   '/core.js',
@@ -20,7 +21,7 @@ const PRECACHE = [
   '/icons/icon-512.png'
 ];
 
-const CODE_PATTERN = /^\/(style\.css|shell\.css|menu\.css|home\.css|core\.js|client\.js|home\.js|staff\.js|admin\.js|manifest\.json)$/;
+const CODE_PATTERN = /^\/(style\.css|shell\.css|red\.css|menu\.css|home\.css|core\.js|client\.js|home\.js|staff\.js|admin\.js|manifest\.json)$/;
 const ASSET_PATTERN = /^\/(favicon\.ico|vendor\/supabase\.js|icons\/[A-Za-z0-9._-]+\.(png|ico|svg))$/;
 const OFFLINE_PAGE =
   '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hors ligne - Tablo</title><style>body{font-family:system-ui,-apple-system,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center;color:#111;background:#fafafa}h1{font-size:1.25rem;margin:0 0 8px}p{color:#555;margin:0}</style></head><body><main><h1>Vous êtes hors ligne</h1><p>Reconnectez-vous à Internet, puis rechargez la page.</p></main></body></html>';

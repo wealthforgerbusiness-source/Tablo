@@ -57,6 +57,7 @@ const ACTION_LABELS = {
   utilisateur_supprime: 'Utilisateur supprimé'
 };
 const STATUS_LABELS = { pending: 'En attente', approved: 'Accepté', rejected: 'Refusé' };
+const SAFE_QR_DATA_URL = /^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=]+$/i;
 
 const state = {
   view: 'restaurants',
@@ -81,6 +82,7 @@ function finishLoading() {
 }
 
 function openDialog(dialog) {
+  if (!dialog) return;
   if (typeof dialog.showModal === 'function') {
     if (!dialog.open) dialog.showModal();
   } else {
@@ -89,17 +91,36 @@ function openDialog(dialog) {
 }
 
 function closeDialog(dialog) {
+  if (!dialog) return;
   if (typeof dialog.close === 'function') dialog.close();
   else dialog.removeAttribute('open');
 }
 
 function readSession() {
   const saved = sessionStore.get(SESSION_KEY, null);
-  if (!saved || typeof saved.accessToken !== 'string' || typeof saved.adminSession !== 'string' || saved.exp < Date.now()) {
+  if (
+    !saved ||
+    typeof saved.accessToken !== 'string' ||
+    typeof saved.adminSession !== 'string' ||
+    !Number.isFinite(saved.exp) ||
+    saved.exp < Date.now()
+  ) {
     sessionStore.remove(SESSION_KEY);
     return null;
   }
   return saved;
+}
+
+function saveSession(result) {
+  const ttlSeconds = Number.isFinite(Number(result && result.expiresIn)) && Number(result.expiresIn) > 0
+    ? Number(result.expiresIn)
+    : 3600;
+  sessionStore.set(SESSION_KEY, {
+    accessToken: result.accessToken,
+    adminSession: result.adminSession,
+    email: state.email,
+    exp: Date.now() + ttlSeconds * 1000
+  });
 }
 
 async function adminApi(path, options = {}) {
@@ -108,14 +129,22 @@ async function adminApi(path, options = {}) {
     signOut('Session administrateur expirée. Reconnectez-vous.');
     throw new ApiError(401, 'Session administrateur expirée.');
   }
+  const mergedHeaders = {
+    ...(options.headers || {}),
+    Authorization: `Bearer ${session.accessToken}`,
+    'X-Admin-Session': session.adminSession
+  };
   try {
     return await api(path, {
       ...options,
       auth: false,
-      headers: { Authorization: `Bearer ${session.accessToken}`, 'X-Admin-Session': session.adminSession }
+      headers: mergedHeaders
     });
   } catch (error) {
-    if (error instanceof ApiError && [401, 403].includes(error.status)) signOut('Session administrateur expirée. Reconnectez-vous.');
+    if (error instanceof ApiError) {
+      const sessionExpired = error.status === 401 || (error.status === 403 && /session|expir|autoris/i.test(error.message || ''));
+      if (sessionExpired) signOut('Session administrateur expirée. Reconnectez-vous.');
+    }
     throw error;
   }
 }
@@ -147,6 +176,7 @@ function setupPasswordToggles() {
       if (!input) return;
       const show = input.type === 'password';
       input.type = show ? 'text' : 'password';
+      btn.setAttribute('aria-pressed', show ? 'true' : 'false');
       btn.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
       clear(btn);
       btn.append(icon(show ? 'eyeOff' : 'eye', 20));
@@ -170,16 +200,15 @@ function setupAuth() {
     const button = $('button[type="submit"]', loginForm);
     setBusy(button, true);
     try {
-      const result = await api('/api/admin/login', { method: 'POST', auth: false, body: { email: values.email.toLowerCase(), password: values.password } });
-      state.email = values.email.toLowerCase();
+      const email = values.email.toLowerCase();
+      const result = await api('/api/admin/login', { method: 'POST', auth: false, body: { email, password: values.password } });
+      state.email = email;
       loginForm.reset();
       if (result.step === 'done') {
-        sessionStore.set(SESSION_KEY, {
-          accessToken: result.accessToken,
-          adminSession: result.adminSession,
-          email: state.email,
-          exp: Date.now() + Number(result.expiresIn) * 1000
-        });
+        if (!result.accessToken || !result.adminSession) {
+          throw new ApiError(502, 'Réponse de connexion administrateur incomplète.');
+        }
+        saveSession(result);
         state.challenge = null;
         await startAdmin();
         return;
@@ -187,9 +216,14 @@ function setupAuth() {
       state.challenge = result.challenge;
       if (result.step === 'enroll') {
         const image = $('#enroll-qr');
-        image.src = result.qr;
-        image.hidden = false;
-        $('#enroll-secret').value = result.secret;
+        if (typeof result.qr === 'string' && SAFE_QR_DATA_URL.test(result.qr)) {
+          image.src = result.qr;
+          image.hidden = false;
+        } else {
+          image.removeAttribute('src');
+          image.hidden = true;
+        }
+        $('#enroll-secret').value = result.secret || '';
         switchPanel('enroll');
       } else {
         switchPanel('totp');
@@ -241,25 +275,25 @@ function setupAuth() {
       setBusy(button, true);
       try {
         const result = await api('/api/admin/totp', { method: 'POST', auth: false, body: { challenge: state.challenge, code } });
-        sessionStore.set(SESSION_KEY, {
-          accessToken: result.accessToken,
-          adminSession: result.adminSession,
-          email: state.email,
-          exp: Date.now() + Number(result.expiresIn) * 1000
-        });
+        if (!result.accessToken || !result.adminSession) {
+          throw new ApiError(502, 'Réponse TOTP incomplète.');
+        }
+        saveSession(result);
         form.reset();
         state.challenge = null;
+        $('#enroll-qr').removeAttribute('src');
         $('#enroll-qr').hidden = true;
         $('#enroll-secret').value = '';
         await startAdmin();
       } catch (error) {
         setFormError(form, errorMessage(error));
-        if (error instanceof ApiError && error.status === 401 && /expirée/.test(error.message)) switchPanel('login');
+        if (error instanceof ApiError && error.status === 401 && /expir/i.test(error.message || '')) switchPanel('login');
       } finally {
         setBusy(button, false);
       }
     });
   }
+
   $('#enroll-copy').addEventListener('click', async () => {
     const ok = await copyText($('#enroll-secret').value);
     toast(ok ? 'Clé copiée.' : 'Copie impossible.', { type: ok ? 'success' : 'error' });
@@ -283,7 +317,8 @@ function buildNav() {
 }
 
 function showView(id) {
-  if (!NAV.some((item) => item.id === id)) return;
+  const current = NAV.find((item) => item.id === id);
+  if (!current) return;
   state.view = id;
   $$('[data-panel-view]').forEach((node) => {
     const active = node.dataset.panelView === id;
@@ -295,7 +330,8 @@ function showView(id) {
     }
   });
   $$('[data-view]').forEach((node) => node.classList.toggle('is-active', node.dataset.view === id));
-  $('#topbar-title').textContent = NAV.find((item) => item.id === id).label;
+  const title = $('#topbar-title');
+  if (title) title.textContent = current.label;
   const main = $('.app__main');
   if (main) main.scrollTo({ top: 0 });
   window.scrollTo({ top: 0 });
@@ -330,8 +366,12 @@ function stateBadge(value) {
 
 function restaurantRow(restaurant) {
   const actions = [];
-  if (restaurant.status === 'pending' || restaurant.status === 'rejected') actions.push(button('Accepter', 'btn--primary', async () => openApprove(restaurant)));
-  if (restaurant.status === 'pending') actions.push(button('Refuser', 'btn--secondary', () => rejectRestaurant(restaurant)));
+  if (restaurant.status === 'pending' || restaurant.status === 'rejected') {
+    actions.push(button('Accepter', 'btn--primary', async () => openApprove(restaurant)));
+  }
+  if (restaurant.status === 'pending') {
+    actions.push(button('Refuser', 'btn--secondary', () => rejectRestaurant(restaurant)));
+  }
   if (restaurant.status === 'approved') {
     actions.push(button('Abonnement', 'btn--secondary', async () => openSub(restaurant)));
     actions.push(button('Marquer payé', 'btn--primary', async () => openPaid(restaurant)));
@@ -343,6 +383,7 @@ function restaurantRow(restaurant) {
   }
   actions.push(button('Utilisateurs', 'btn--secondary', async () => openMembers(restaurant)));
   actions.push(button('Supprimer', 'btn--danger', () => deleteRestaurant(restaurant)));
+
   const subscription =
     restaurant.status === 'approved'
       ? el(
@@ -352,12 +393,27 @@ function restaurantRow(restaurant) {
           el('div', { class: 'text-xs text-muted', text: restaurant.paidUntil ? `Jusqu'au ${formatDate(restaurant.paidUntil)}` : 'Aucune échéance' })
         )
       : el('span', { class: 'text-muted text-sm', text: '-' });
+
   return el(
     'tr',
     { dataset: { id: restaurant.id } },
-    el('td', { dataset: { label: 'Restaurant' } }, el('div', { class: 'text-strong', text: restaurant.name }), el('div', { class: 'text-xs text-muted', text: `${restaurant.slug} · inscrit le ${formatDate(restaurant.createdAt)}` })),
-    el('td', { dataset: { label: 'Gérant' } }, el('div', { text: restaurant.ownerName || '-' }), el('div', { class: 'text-xs text-muted', text: restaurant.ownerEmail || '' })),
-    el('td', { dataset: { label: 'Statut' } }, el('span', { class: `badge badge--${restaurant.status === 'approved' ? 'active' : restaurant.status}`, text: STATUS_LABELS[restaurant.status] || restaurant.status })),
+    el(
+      'td',
+      { dataset: { label: 'Restaurant' } },
+      el('div', { class: 'text-strong', text: restaurant.name }),
+      el('div', { class: 'text-xs text-muted', text: `${restaurant.slug} · inscrit le ${formatDate(restaurant.createdAt)}` })
+    ),
+    el(
+      'td',
+      { dataset: { label: 'Gérant' } },
+      el('div', { text: restaurant.ownerName || '-' }),
+      el('div', { class: 'text-xs text-muted', text: restaurant.ownerEmail || '' })
+    ),
+    el(
+      'td',
+      { dataset: { label: 'Statut' } },
+      el('span', { class: `badge badge--${restaurant.status === 'approved' ? 'active' : restaurant.status}`, text: STATUS_LABELS[restaurant.status] || restaurant.status })
+    ),
     el('td', { dataset: { label: 'Abonnement' } }, subscription),
     el('td', { class: 'nowrap', dataset: { label: 'Prix' }, text: formatMoney(restaurant.priceUsd, 'USD') }),
     el('td', { dataset: { label: 'Actions' } }, el('div', { class: 'cluster' }, actions))
@@ -372,12 +428,13 @@ async function loadRestaurants() {
   if ($('#filter-state').value) query.set('state', $('#filter-state').value);
   try {
     const result = await adminApi(`/api/admin/restaurants?${query.toString()}`);
-    state.restaurants = result.restaurants;
+    const restaurants = Array.isArray(result && result.restaurants) ? result.restaurants : [];
+    state.restaurants = restaurants;
     const body = $('#restaurants-body');
     clear(body);
-    result.restaurants.forEach((restaurant) => body.append(restaurantRow(restaurant)));
-    $('#restaurants-empty').hidden = result.restaurants.length > 0;
-    $('#restaurants-count').textContent = `${result.restaurants.length} restaurant${result.restaurants.length > 1 ? 's' : ''}`;
+    restaurants.forEach((restaurant) => body.append(restaurantRow(restaurant)));
+    $('#restaurants-empty').hidden = restaurants.length > 0;
+    $('#restaurants-count').textContent = `${restaurants.length} restaurant${restaurants.length > 1 ? 's' : ''}`;
     staggerIn($$('#restaurants-body tr').slice(0, 15), { step: 25, from: 8 });
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
@@ -454,7 +511,14 @@ async function deleteRestaurant(restaurant) {
   if (!accepted) return;
   try {
     const result = await adminApi(`/api/admin/restaurants/${restaurant.id}`, { method: 'DELETE' });
-    toast(`Restaurant supprimé (${result.usersDeleted} compte${result.usersDeleted > 1 ? 's' : ''} supprimé${result.usersDeleted > 1 ? 's' : ''}).`, { type: 'success' });
+    const usersDeleted = Number(result && result.usersDeleted) || 0;
+    const userErrorsCount = Number(result && result.userErrorsCount) || 0;
+    const summary = `Restaurant supprimé (${usersDeleted} compte${usersDeleted > 1 ? 's' : ''} supprimé${usersDeleted > 1 ? 's' : ''}).`;
+    if (userErrorsCount > 0) {
+      toast(`${summary} ${userErrorsCount} compte(s) Auth à vérifier dans Supabase.`, { type: 'info' });
+    } else {
+      toast(summary, { type: 'success' });
+    }
     state.restaurants = state.restaurants.filter((entry) => entry.id !== restaurant.id);
     await loadRestaurants();
   } catch (error) {
@@ -464,26 +528,38 @@ async function deleteRestaurant(restaurant) {
 
 const MEMBER_ROLES = { owner: 'Gérant', waiter: 'Serveur', kitchen: 'Cuisine' };
 
+function normalizeMember(member) {
+  return {
+    userId: member.userId || member.user_id || '',
+    displayName: member.displayName || member.display_name || member.name || member.email || 'Utilisateur',
+    email: member.email || '',
+    role: member.role || 'waiter',
+    active: member.active !== false
+  };
+}
+
 async function openMembers(restaurant) {
   state.target = restaurant;
   $('#dlg-members-text').textContent = restaurant.name;
-  await refreshMembers();
-  openDialog($('#dlg-members'));
+  const ok = await refreshMembers();
+  if (ok) openDialog($('#dlg-members'));
 }
 
 async function refreshMembers() {
   const restaurant = state.target;
+  if (!restaurant) return false;
   const list = $('#members-list');
   try {
     const result = await adminApi(`/api/admin/restaurants/${restaurant.id}/members`);
+    const members = (Array.isArray(result && result.members) ? result.members : []).map(normalizeMember);
     clear(list);
-    $('#members-empty').hidden = result.members.length > 0;
-    for (const member of result.members) {
+    $('#members-empty').hidden = members.length > 0;
+    for (const member of members) {
       list.append(
         el(
           'div',
           { class: 'members-list__row' },
-          el('span', { class: 'avatar', text: (member.displayName || '?').charAt(0).toUpperCase() }),
+          el('span', { class: 'avatar', text: member.displayName.charAt(0).toUpperCase() }),
           el(
             'div',
             { class: 'grow' },
@@ -496,12 +572,18 @@ async function refreshMembers() {
         )
       );
     }
+    return true;
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
+    return false;
   }
 }
 
 async function deleteMember(restaurant, member) {
+  if (!member.userId) {
+    toast('Identifiant utilisateur manquant.', { type: 'error' });
+    return;
+  }
   const accepted = await confirmDialog({
     title: `Supprimer ${member.displayName} ?`,
     message: `Le compte ${member.email} sera supprimé définitivement.`,
@@ -521,6 +603,7 @@ async function deleteMember(restaurant, member) {
 function toLocalInput(iso) {
   if (!iso) return '';
   const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
   const pad = (value) => String(value).padStart(2, '0');
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
@@ -559,6 +642,7 @@ function setupDialogs() {
 
   $('#form-approve').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!state.target) return undefined;
     const form = event.currentTarget;
     const days = Number($('#approve-trial').value);
     if (!Number.isInteger(days) || days < 0 || days > 365) return setFormError(form, 'Choisissez entre 0 et 365 jours.');
@@ -585,6 +669,7 @@ function setupDialogs() {
 
   $('#form-sub').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!state.target) return undefined;
     const form = event.currentTarget;
     const price = Number($('#sub-price').value.replace(',', '.'));
     const grace = Number($('#sub-grace').value);
@@ -595,7 +680,7 @@ function setupDialogs() {
     const rawTrial = $('#sub-trial').value.trim();
     if (rawTrial !== '') {
       const trial = Number(rawTrial);
-      if (!Number.isInteger(trial) || trial < 0 || trial > 365) return setFormError(form, 'L\'essai gratuit va de 0 à 365 jours.');
+      if (!Number.isInteger(trial) || trial < 0 || trial > 365) return setFormError(form, "L'essai gratuit va de 0 à 365 jours.");
       body.paidUntil = new Date(Date.now() + trial * 86400000).toISOString();
     } else if (until) {
       body.paidUntil = new Date(until).toISOString();
@@ -617,6 +702,7 @@ function setupDialogs() {
 
   $('#form-paid').addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (!state.target) return undefined;
     const form = event.currentTarget;
     const days = Number($('#paid-days').value);
     const rawAmount = $('#paid-amount').value.trim();
@@ -666,24 +752,32 @@ async function loadAlerts() {
   try {
     if (state.restaurants.length === 0) {
       const list = await adminApi('/api/admin/restaurants?limit=100');
-      state.restaurants = list.restaurants;
+      state.restaurants = Array.isArray(list && list.restaurants) ? list.restaurants : [];
     }
     const data = await adminApi('/api/admin/alerts');
-    $('#alert-pending').textContent = String(data.pendingCount);
-    $('#alert-expiring').textContent = String(data.expiring.length);
-    $('#alert-grace').textContent = String(data.grace.length);
-    $('#alert-blocked').textContent = String(data.blocked.length);
-    fillAlertList('#list-expiring', data.expiring, (item) => `Expire le ${formatDateTime(item.paidUntil)}`);
-    fillAlertList('#list-grace', data.grace, (item) => `Grâce jusqu'au ${formatDateTime(item.graceEndsAt)}`);
-    fillAlertList('#list-blocked', data.blocked, (item) => (item.blockedManually ? 'Bloqué manuellement' : `Expiré le ${formatDateTime(item.paidUntil)}`));
-    updateAlertBadge(data);
+    const expiring = Array.isArray(data && data.expiring) ? data.expiring : [];
+    const grace = Array.isArray(data && data.grace) ? data.grace : [];
+    const blocked = Array.isArray(data && data.blocked) ? data.blocked : [];
+    const pendingCount = Number(data && data.pendingCount) || 0;
+
+    $('#alert-pending').textContent = String(pendingCount);
+    $('#alert-expiring').textContent = String(expiring.length);
+    $('#alert-grace').textContent = String(grace.length);
+    $('#alert-blocked').textContent = String(blocked.length);
+    fillAlertList('#list-expiring', expiring, (item) => `Expire le ${formatDateTime(item.paidUntil)}`);
+    fillAlertList('#list-grace', grace, (item) => `Grâce jusqu'au ${formatDateTime(item.graceEndsAt)}`);
+    fillAlertList('#list-blocked', blocked, (item) => (item.blockedManually ? 'Bloqué manuellement' : `Expiré le ${formatDateTime(item.paidUntil)}`));
+    updateAlertBadge({ pendingCount, expiring, grace, blocked });
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
   }
 }
 
 function updateAlertBadge(data) {
-  const total = data.pendingCount + data.expiring.length + data.grace.length + data.blocked.length;
+  const expiring = Array.isArray(data && data.expiring) ? data.expiring : [];
+  const grace = Array.isArray(data && data.grace) ? data.grace : [];
+  const blocked = Array.isArray(data && data.blocked) ? data.blocked : [];
+  const total = (Number(data && data.pendingCount) || 0) + expiring.length + grace.length + blocked.length;
   for (const id of ['#nav-alerts-badge', '#mobile-alerts-badge']) {
     const badge = $(id);
     if (!badge) continue;
@@ -695,24 +789,30 @@ function updateAlertBadge(data) {
 async function loadPayments() {
   try {
     const result = await adminApi('/api/admin/payments?limit=100');
+    const payments = Array.isArray(result && result.payments) ? result.payments : [];
     const body = $('#payments-body');
     clear(body);
     const labels = { SUCCESS: ['Payé', 'badge--done'], PENDING: ['En attente', 'badge--prep'], FAILED: ['Échoué', 'badge--new'] };
-    for (const payment of result.payments) {
+    for (const payment of payments) {
       const [label, cls] = labels[payment.status] || [payment.status, 'badge--plain'];
       body.append(
         el(
           'tr',
           null,
           el('td', { class: 'nowrap', dataset: { label: 'Date' }, text: formatDateTime(payment.created_at) }),
-          el('td', { dataset: { label: 'Restaurant' } }, el('div', { class: 'text-strong', text: payment.restaurants ? payment.restaurants.name : '-' }), el('div', { class: 'text-xs text-muted', text: payment.restaurants ? payment.restaurants.slug : '' })),
+          el(
+            'td',
+            { dataset: { label: 'Restaurant' } },
+            el('div', { class: 'text-strong', text: payment.restaurants ? payment.restaurants.name : '-' }),
+            el('div', { class: 'text-xs text-muted', text: payment.restaurants ? payment.restaurants.slug : '' })
+          ),
           el('td', { dataset: { label: 'Source' }, text: payment.source === 'manual' ? 'Manuel' : 'SasPay' }),
           el('td', { class: 'nowrap', dataset: { label: 'Montant' }, text: formatMoney(payment.amount, payment.currency) }),
           el('td', { dataset: { label: 'Statut' } }, el('span', { class: ['badge', cls], text: label }))
         )
       );
     }
-    $('#payments-empty').hidden = result.payments.length > 0;
+    $('#payments-empty').hidden = payments.length > 0;
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
   }
@@ -721,9 +821,10 @@ async function loadPayments() {
 async function loadAudit() {
   try {
     const result = await adminApi('/api/admin/audit?limit=100');
+    const entries = Array.isArray(result && result.entries) ? result.entries : [];
     const body = $('#audit-body');
     clear(body);
-    for (const entry of result.entries) {
+    for (const entry of entries) {
       const details = Object.entries(entry.meta || {})
         .map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : value}`)
         .join(', ')
@@ -760,6 +861,8 @@ function signOut(message) {
   sessionStore.remove(SESSION_KEY);
   clearInterval(state.clock);
   state.restaurants = [];
+  state.target = null;
+  state.challenge = null;
   showLogin('login', message);
 }
 
@@ -800,7 +903,9 @@ function setupChrome() {
     setBusy(node, true);
     try {
       const result = await adminApi('/api/admin/payments/reconcile', { method: 'POST', body: {} });
-      toast(`${result.checked} paiement(s) vérifié(s), ${result.applied} appliqué(s).`, { type: 'success' });
+      const checked = Number(result && result.checked) || 0;
+      const applied = Number(result && result.applied) || 0;
+      toast(`${checked} paiement(s) vérifié(s), ${applied} appliqué(s).`, { type: 'success' });
       await loadPayments();
     } catch (error) {
       toast(errorMessage(error), { type: 'error' });

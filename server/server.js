@@ -595,6 +595,7 @@ const pageHandler = (name) =>
       }
     }
     const output = html
+      .replaceAll('%%SUPPORT_PHONE%%', escapeHtml(String(env.SUPPORT_PHONE || '').replace(/[^+\d]/g, '')))
       .replaceAll('%%APP_URL%%', escapeHtml(APP_URL))
       .replaceAll('%%OG_TITLE%%', escapeHtml(title))
       .replaceAll('%%OG_DESCRIPTION%%', escapeHtml(description))
@@ -1406,8 +1407,8 @@ app.get(
       .strict()
       .parse(req.query);
     const [year, month] = query.month.split('-').map(Number);
-    const from = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0)).toISOString();
-    const to = new Date(Date.UTC(year, month, 1, 0, 0, 0)).toISOString();
+    const from = new Date(Date.UTC(year, month - 1, 1, -1, 0, 0)).toISOString();
+    const to = new Date(Date.UTC(year, month, 1, -1, 0, 0)).toISOString();
     const { data, error } = await db
       .from('orders')
       .select('items,total,paid,created_at')
@@ -1420,12 +1421,22 @@ app.get(
     let ordersCount = 0;
     let totalAmount = 0;
     let paidAmount = 0;
+    const days = new Map();
     for (const order of data || []) {
       ordersCount += 1;
       const orderTotal = Number(order.total) || 0;
       totalAmount += orderTotal;
       if (order.paid) paidAmount += orderTotal;
       const items = Array.isArray(order.items) ? order.items : [];
+      const date = new Date(Date.parse(order.created_at) + 3600000).toISOString().slice(0, 10);
+      const day = days.get(date) || { date, orders: 0, total: 0, dishes: {} };
+      day.orders += 1;
+      day.total = Math.round((day.total + orderTotal) * 100) / 100;
+      for (const item of items) {
+        const dish = String((item && item.name) || 'Article').trim();
+        day.dishes[dish] = (Object.hasOwn(day.dishes, dish) ? day.dishes[dish] : 0) + (Number(item && item.qty) || 0);
+      }
+      days.set(date, day);
       for (const item of items) {
         const name = String((item && item.name) || 'Article').trim();
         const qty = Math.max(0, Number(item && item.qty) || 0);
@@ -1443,7 +1454,8 @@ app.get(
       orders_count: ordersCount,
       total_amount: Math.round(totalAmount * 100) / 100,
       paid_amount: Math.round(paidAmount * 100) / 100,
-      items
+      items,
+      days: Array.from(days.values()).sort((a, b) => b.date.localeCompare(a.date))
     });
   })
 );
@@ -1822,6 +1834,11 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Route introuvable' });
 });
 
+const SUPABASE_UMD = path.join(require.resolve('@supabase/supabase-js').split(`${path.sep}dist${path.sep}`)[0], 'dist', 'umd', 'supabase.js');
+app.get('/vendor/supabase.js', (req, res) => {
+  res.type('application/javascript').set('Cache-Control', 'public, max-age=3600').sendFile(SUPABASE_UMD);
+});
+
 app.get('/', pageHandler('index.html'));
 app.get('/index.html', pageHandler('index.html'));
 app.get('/app.html', pageHandler('app.html'));
@@ -1895,7 +1912,7 @@ adminRouter.get(
 
     const { data: members, error } = await db
       .from('members')
-      .select('user_id,role,name,email,active,created_at')
+      .select('user_id,role,display_name,email,active,created_at')
       .eq('restaurant_id', id)
       .order('created_at', { ascending: true });
     if (error) throw error;
@@ -1949,7 +1966,6 @@ adminRouter.delete(
     if (restError) throw restError;
     if (!restaurant) throw new HttpError(404, 'Restaurant introuvable');
 
-    // Récupérer tous les user_id avant la suppression en cascade de la table members
     const { data: members, error: membersError } = await db
       .from('members')
       .select('user_id')
@@ -1957,13 +1973,11 @@ adminRouter.delete(
     if (membersError) throw membersError;
     const userIds = (members || []).map((m) => m.user_id).filter(Boolean);
 
-    // Supprimer le restaurant dans Supabase
     const deleted = await db.from('restaurants').delete().eq('id', id);
     if (deleted.error) throw deleted.error;
 
     menuCache.delete(restaurant.slug);
 
-    // Supprimer les comptes correspondants dans Supabase Auth
     let usersDeleted = 0;
     const userErrors = [];
     for (const userId of userIds) {
@@ -1976,7 +1990,6 @@ adminRouter.delete(
       }
     }
 
-    // restaurantId à null car la ligne restaurants vient d'être supprimée
     await audit(req.admin, 'restaurant_supprime', null, {
       deletedRestaurantId: id,
       name: restaurant.name,
@@ -1986,5 +1999,27 @@ adminRouter.delete(
     });
 
     res.json({ ok: true, usersDeleted, userErrorsCount: userErrors.length });
+  })
+);
+
+adminRouter.post(
+  '/restaurants/:id/members/:userId/password',
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const userId = uuidSchema.parse(req.params.userId);
+    const body = z.object({ password: passwordSchema }).strict().parse(req.body);
+    const { data: target, error } = await db
+      .from('members')
+      .select('user_id,email')
+      .eq('user_id', userId)
+      .eq('restaurant_id', id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!target) throw new HttpError(404, 'Membre introuvable');
+    if (SUPERADMIN_EMAILS.has(String(target.email).toLowerCase())) throw new HttpError(403, 'Action non autorisée');
+    const updated = await db.auth.admin.updateUserById(userId, { password: body.password });
+    if (updated.error) throw new HttpError(502, 'Impossible de modifier le mot de passe');
+    await audit(req.admin, 'mot_de_passe_reinitialise', id, { userId });
+    res.json({ ok: true });
   })
 );

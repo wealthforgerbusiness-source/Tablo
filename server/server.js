@@ -537,10 +537,11 @@ const limiter = (windowMs, limit, extra = {}) =>
 const byUser = (req) => (req.ctx && req.ctx.user ? `u:${req.ctx.user.id}` : `i:${req.ip}`);
 
 const rl = {
-  global: limiter(60000, 300),
+  global: limiter(60000, 1200),
   webhook: limiter(60000, 120),
   order: limiter(60000, 10),
-  track: limiter(60000, 60),
+  // Une limite par commande : les clients d'un même Wi-Fi ne se bloquent pas entre eux.
+  track: limiter(60000, 30, { keyGenerator: (req) => `t:${req.ip}:${String(req.params.id || '').slice(0, 64)}` }),
   publicMenu: limiter(60000, 120),
   register: limiter(3600000, 5),
   login: limiter(900000, 10),

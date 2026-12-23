@@ -1,5 +1,5 @@
 const PAGE_SIZE = 5;
-const TRACK_POLL_MS = 8000;
+const TRACK_POLL_MS = 15000;
 const STATUS_LABELS = {
   new: 'Reçue',
   preparing: 'En cours',
@@ -242,11 +242,10 @@ function renderCategories() {
       'aria-pressed': active ? 'true' : 'false',
       on: {
         click: () => {
-          if (state.activeCategory === id || state.turning) return;
+          if (state.activeCategory === id) return;
           state.activeCategory = id;
           renderCategories();
-          state.page = -1;
-          turnToPage(0, 'next');
+          showCategory();
         }
       }
     });
@@ -383,6 +382,28 @@ function renderPageContent() {
   }
 }
 
+let turnTimer = null;
+const TURN_CLASSES = ['is-exit-next', 'is-exit-prev', 'is-enter-next', 'is-enter-prev'];
+
+function scrollToBook() {
+  const bookTop = $('#book-stage').getBoundingClientRect().top + window.scrollY - 70;
+  if (window.scrollY > bookTop) window.scrollTo({ top: bookTop, behavior: 'smooth' });
+}
+
+// Affiche la catégorie tout de suite, même si une page est en train de tourner.
+function showCategory() {
+  clearTimeout(turnTimer);
+  const pageEl = $('#book-page');
+  pageEl.classList.remove(...TURN_CLASSES);
+  state.turning = false;
+  state.page = 0;
+  renderPageContent();
+  void pageEl.offsetWidth;
+  pageEl.classList.add('is-enter-next');
+  scrollToBook();
+  turnTimer = setTimeout(() => pageEl.classList.remove('is-enter-next'), 260);
+}
+
 function turnToPage(nextIndex, direction = 'next') {
   if (state.turning) return;
   const items = getFilteredItems();
@@ -398,23 +419,20 @@ function turnToPage(nextIndex, direction = 'next') {
   pageEl.classList.remove('is-exit-next', 'is-exit-prev', 'is-enter-next', 'is-enter-prev');
   pageEl.classList.add(outClass);
 
-  setTimeout(() => {
+  turnTimer = setTimeout(() => {
     state.page = target;
     renderPageContent();
     pageEl.classList.remove(outClass);
     void pageEl.offsetWidth;
     pageEl.classList.add(inClass);
 
-    const bookTop = $('#book-stage').getBoundingClientRect().top + window.scrollY - 12;
-    if (window.scrollY > bookTop) {
-      window.scrollTo({ top: bookTop, behavior: 'smooth' });
-    }
+    scrollToBook();
 
-    setTimeout(() => {
+    turnTimer = setTimeout(() => {
       pageEl.classList.remove(inClass);
       state.turning = false;
-    }, 460);
-  }, 320);
+    }, 260);
+  }, 180);
 }
 
 function cartSummary() {
@@ -638,8 +656,16 @@ function startPolling() {
   stopPolling();
   if (!state.tracking) return;
   pollOrderStatus();
-  state.pollTimer = setInterval(pollOrderStatus, TRACK_POLL_MS);
+  // Écran éteint ou onglet masqué : aucune requête.
+  state.pollTimer = setInterval(() => {
+    if (!document.hidden) pollOrderStatus();
+  }, TRACK_POLL_MS);
 }
+
+// Au retour sur la page, le suivi se met à jour tout de suite.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state.pollTimer) pollOrderStatus();
+});
 
 function stopPolling() {
   if (state.pollTimer) {

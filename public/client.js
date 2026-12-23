@@ -225,6 +225,7 @@ function updateHero() {
 
 function renderCategories() {
   const bar = $('#category-bar');
+  const scrolled = bar.scrollLeft;
   clear(bar);
   if (state.categories.length <= 1) {
     bar.hidden = true;
@@ -241,10 +242,11 @@ function renderCategories() {
       'aria-pressed': active ? 'true' : 'false',
       on: {
         click: () => {
-          if (state.activeCategory === id) return;
+          if (state.activeCategory === id || state.turning) return;
           state.activeCategory = id;
           renderCategories();
-          turnToPage(0, 'prev');
+          state.page = -1;
+          turnToPage(0, 'next');
         }
       }
     });
@@ -254,6 +256,13 @@ function renderCategories() {
   for (const cat of state.categories) {
     if (!cat.items || cat.items.length === 0) continue;
     bar.appendChild(makeChip(cat.id, cat.name));
+  }
+
+  // Garde la catégorie choisie visible dans la barre.
+  bar.scrollLeft = scrolled;
+  const current = bar.querySelector('.is-active');
+  if (current) {
+    bar.scrollTo({ left: current.offsetLeft - bar.offsetLeft - (bar.clientWidth - current.offsetWidth) / 2, behavior: 'smooth' });
   }
 }
 
@@ -404,8 +413,8 @@ function turnToPage(nextIndex, direction = 'next') {
     setTimeout(() => {
       pageEl.classList.remove(inClass);
       state.turning = false;
-    }, 340);
-  }, 190);
+    }, 460);
+  }, 320);
 }
 
 function cartSummary() {

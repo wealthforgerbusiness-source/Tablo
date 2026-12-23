@@ -1075,3 +1075,21 @@ body.fb-body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Catégories toujours accessibles */
+.fb-cats{position:sticky;top:0;z-index:15;margin:0 -4px;padding:8px 4px;background:#b90a18;scroll-behavior:smooth}
+.fb-cat{white-space:nowrap}
+@media (min-width:768px){.fb-cats{flex-wrap:wrap;overflow:visible}}
+
+/* Tournage de page, reliure à gauche */
+.fb-stage{perspective:1600px}
+.fb-page{transform-origin:left center;backface-visibility:hidden}
+.fb-page.is-exit-next{animation:pageLeave .32s cubic-bezier(.5,0,.75,.4) forwards}
+.fb-page.is-enter-next{animation:pageUnder .46s ease-out both}
+.fb-page.is-exit-prev{animation:pageCover .32s ease-in forwards}
+.fb-page.is-enter-prev{animation:pageReturn .46s cubic-bezier(.2,.7,.3,1) both}
+@keyframes pageLeave{to{transform:rotateY(-92deg);filter:brightness(.7)}}
+@keyframes pageUnder{from{transform:scale(.97);filter:brightness(.75)}}
+@keyframes pageCover{to{opacity:.4;filter:brightness(.75)}}
+@keyframes pageReturn{from{transform:rotateY(-92deg);filter:brightness(.7)}}
+@media (prefers-reduced-motion:reduce){.fb-page{animation:none!important}}

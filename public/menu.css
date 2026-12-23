@@ -1084,10 +1084,10 @@ body.fb-body {
 /* Tournage de page, reliure à gauche */
 .fb-stage{perspective:1600px}
 .fb-page{transform-origin:left center;backface-visibility:hidden}
-.fb-page.is-exit-next{animation:pageLeave .32s cubic-bezier(.5,0,.75,.4) forwards}
-.fb-page.is-enter-next{animation:pageUnder .46s ease-out both}
-.fb-page.is-exit-prev{animation:pageCover .32s ease-in forwards}
-.fb-page.is-enter-prev{animation:pageReturn .46s cubic-bezier(.2,.7,.3,1) both}
+.fb-page.is-exit-next{animation:pageLeave .18s cubic-bezier(.5,0,.75,.4) forwards}
+.fb-page.is-enter-next{animation:pageUnder .26s ease-out both}
+.fb-page.is-exit-prev{animation:pageCover .18s ease-in forwards}
+.fb-page.is-enter-prev{animation:pageReturn .26s cubic-bezier(.2,.7,.3,1) both}
 @keyframes pageLeave{to{transform:rotateY(-92deg);filter:brightness(.7)}}
 @keyframes pageUnder{from{transform:scale(.97);filter:brightness(.75)}}
 @keyframes pageCover{to{opacity:.4;filter:brightness(.75)}}

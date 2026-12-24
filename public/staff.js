@@ -59,6 +59,7 @@ import {
   STATE_LABELS,
   ORDER_LABELS
 } from '/core.js';
+import { mountDrawer, drawerOnPaid } from '/caisse.js';
 
 const NAV = [
   { id: 'orders', label: 'Commandes', icon: 'list', roles: ['owner', 'waiter', 'kitchen'] },
@@ -1035,8 +1036,10 @@ function onOrderChange(payload) {
   const row = payload.new;
   if (!row || row.day !== todayKey()) return;
   const existed = state.orders.has(row.id);
+  const previous = state.orders.get(row.id);
   const order = normalizeOrder(row);
   state.orders.set(order.id, order);
+  if (previous && !previous.paid && order.paid) drawerOnPaid(order.table_number);
   if (payload.eventType === 'INSERT' && !existed) {
     state.fresh.add(order.id);
     setTimeout(() => state.fresh.delete(order.id), 3500);
@@ -1073,6 +1076,7 @@ async function payTable(number) {
   try {
     await api(`/api/tables/${number}/pay`, { method: 'POST' });
     for (const order of state.orders.values()) if (order.table_number === number) order.paid = true;
+    drawerOnPaid(number);
     renderAll();
     toast(`Table ${number} marquée comme payée`, { type: 'success' });
   } catch (error) {
@@ -2266,6 +2270,7 @@ async function loadApp() {
   await Promise.all([loadMenuDocument(), loadOrders(), loadStats(), loadTables()]);
   state.ready = true;
   await startRealtime();
+  mountDrawer(state.restaurant.id, state.role);
   const params = getParams();
   const paid = params.get('paid') === '1';
   if (paid) stripParams(['paid']);

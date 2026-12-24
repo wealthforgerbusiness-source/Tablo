@@ -377,6 +377,7 @@ function showAuth(panel, message) {
 function setupAuthForms() {
   $$('[data-go]').forEach((button) => button.addEventListener('click', () => switchPanel(button.dataset.go)));
   $$('[data-toggle-password]').forEach((button) => {
+    button.addEventListener('pointerdown', (event) => event.preventDefault());
     button.addEventListener('click', () => {
       const input = document.getElementById(button.dataset.togglePassword);
       const visible = input.type === 'text';
@@ -426,6 +427,7 @@ function setupAuthForms() {
     if (!values.ownerName) return setFormError(registerForm, 'Indiquez votre nom.');
     if (!isEmail(values.email)) return setFormError(registerForm, 'Adresse e-mail invalide.');
     if (issues.length > 0) return setFormError(registerForm, `Mot de passe : ${issues.join(', ')}.`);
+    if (!$('#reg-accept').checked) return setFormError(registerForm, 'Cochez la case pour accepter les conditions et la politique de confidentialité.');
     const button = $('button[type="submit"]', registerForm);
     setBusy(button, true);
     try {
@@ -455,6 +457,7 @@ function setupAuthForms() {
     if (!values.name) return setFormError(joinForm, 'Indiquez votre nom.');
     if (!isEmail(values.email)) return setFormError(joinForm, 'Adresse e-mail invalide.');
     if (issues.length > 0) return setFormError(joinForm, `Mot de passe : ${issues.join(', ')}.`);
+    if (!$('#join-accept').checked) return setFormError(joinForm, 'Cochez la case pour accepter les conditions et la politique de confidentialité.');
     const button = $('button[type="submit"]', joinForm);
     setBusy(button, true);
     try {

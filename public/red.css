@@ -63,3 +63,37 @@ body.shell .sidebar__nav{overflow:visible!important}
 body.shell .sidebar__foot{margin-top:auto}
 body.shell .app__main{min-width:0;overflow-x:auto;scrollbar-color:#fff #8f0511}
 }
+
+/* Nouvelle commande : en-tête et total fixes, seule la liste défile */
+body.shell dialog.order-dialog{width:min(94vw,600px);max-width:100%;height:min(92vh,780px);height:min(92dvh,780px);max-height:none;padding:0;overflow:hidden}
+body.shell dialog.order-dialog[open]{display:flex;flex-direction:column}
+body.shell .order-dialog [hidden]{display:none!important}
+body.shell .order__head{flex:none;padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+body.shell .order__title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+body.shell .order__title .dialog__title{margin:0;min-width:0}
+body.shell .order__fields{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px}
+body.shell .order__fields .input{width:100%;min-width:0;height:48px;font-size:16px}
+body.shell .order__list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 20px 16px}
+body.shell .order__category{margin:16px 0 4px;font-size:1rem}
+body.shell .order__item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+body.shell .order__item.is-picked{margin:0 -10px;padding:10px;border-radius:14px;background:#7d040f}
+body.shell .order__info{display:grid;gap:2px;overflow-wrap:anywhere}
+body.shell .order__name{font-weight:650;line-height:1.35}
+body.shell .order__price{font-size:.875rem;color:var(--muted)}
+body.shell .order__stepper{display:flex;flex-wrap:nowrap;align-items:center}
+body.shell .order__step{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;font-size:1.35rem;border-radius:14px;touch-action:manipulation}
+body.shell .order__step:disabled{opacity:.45}
+body.shell .order__qty{width:34px;text-align:center;font-weight:800;font-variant-numeric:tabular-nums}
+body.shell .order__list>.input{width:100%;margin-top:16px;font-size:16px}
+body.shell .order__empty{padding:24px 0;text-align:center}
+body.shell .order__foot{flex:none;padding:10px 20px calc(14px + var(--safe-bottom,0px));border-top:1px solid var(--line);background:#8f0511}
+body.shell .order__summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin-bottom:8px}
+body.shell .order__selection{min-height:36px;padding:0;border:0;background:none;color:#fff;font:inherit;text-decoration:underline;text-underline-offset:3px}
+body.shell .order__selection:disabled{text-decoration:none;opacity:.8}
+body.shell .order__total{font-size:1.3rem}
+body.shell .order__submit{width:100%;min-height:50px}
+body.shell .order__submit:disabled{opacity:.55}
+@media(max-width:599px){
+body.shell dialog.order-dialog{width:100%;margin:auto 0 0;padding:0;border-radius:24px 24px 0 0}
+body.shell .order__head,body.shell .order__list{padding-left:16px;padding-right:16px}
+}

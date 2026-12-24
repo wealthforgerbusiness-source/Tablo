@@ -1,0 +1,9 @@
+body{margin:0;background:#fff;color:#1a1a1a;font:16px/1.65 system-ui,-apple-system,sans-serif}
+header{background:#D40A1C;color:#fff;padding:24px 20px}
+header div,main{max-width:720px;margin:0 auto}
+header a{color:#fff}
+h1{font-size:1.6rem;line-height:1.25;margin:12px 0 4px}
+main{padding:8px 20px 48px}
+h2{color:#D40A1C;margin:40px 0 8px;font-size:1.35rem}
+h3{margin:24px 0 4px;font-size:1.05rem}
+a{color:#D40A1C;overflow-wrap:anywhere}

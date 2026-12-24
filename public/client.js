@@ -607,12 +607,32 @@ function askConfirm() {
   });
 }
 
-function openBook(name) {
+// Charge le logo avant d'afficher la couverture (1,5 s au maximum).
+function loadCoverLogo(url) {
+  if (!url) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    const timer = setTimeout(() => resolve(null), 1500);
+    const done = (result) => {
+      clearTimeout(timer);
+      resolve(result);
+    };
+    img.onload = () => done(img);
+    img.onerror = () => done(null);
+    img.alt = '';
+    img.src = url;
+  });
+}
+
+function openBook(name, logo) {
+  const badge = el('div', { class: 'fb-cover__logo' });
+  if (logo) badge.appendChild(logo);
+  else badge.textContent = name.trim().charAt(0).toUpperCase() || 'R';
   const cover = el('div', { class: 'fb-cover', 'aria-hidden': 'true' }, [
-    el('div', { class: 'fb-cover__sheet' }, [el('strong', { text: name }), el('span', { text: 'Le menu' })])
+    el('div', { class: 'fb-cover__sheet' }, [badge, el('strong', { text: name }), el('span', { text: 'Le menu' })])
   ]);
   document.body.appendChild(cover);
-  setTimeout(() => cover.remove(), 2100);
+  setTimeout(() => cover.remove(), 2600);
 }
 
 async function submitOrder() {
@@ -826,8 +846,9 @@ async function loadMenu() {
     renderPageContent();
     updateCartUI(false);
     loadTracking();
+    const coverLogo = await loadCoverLogo(safeImageUrl(state.restaurant.logo_url || state.restaurant.logoUrl));
     showState('menu');
-    openBook(data.name || 'Menu');
+    openBook(state.restaurant.name || 'Menu', coverLogo);
   } catch (error) {
     showState('error', 'Menu indisponible', error.message || 'Impossible de charger ce restaurant pour le moment.');
   }

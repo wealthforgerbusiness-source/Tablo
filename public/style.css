@@ -4128,3 +4128,26 @@ dialog.dialog[open] {
     font-size: 11px;
   }
 }
+
+.sheet{max-height:80vh;overflow-y:auto}
+
+@media print {
+  body.is-printing-receipt, body.is-printing-receipt .receipt-print, body.is-printing-receipt .receipt-print * {
+    color: #000 !important;
+    background: #fff !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+    font-family: Arial, Helvetica, sans-serif !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  body.is-printing-receipt .receipt { width: 72mm; margin: 0 auto; font-size: 12pt; font-weight: 600; line-height: 1.4; }
+  body.is-printing-receipt .receipt__title { font-size: 17pt; font-weight: 800; text-align: center; text-transform: uppercase; }
+  body.is-printing-receipt .receipt__meta, body.is-printing-receipt .receipt__note, body.is-printing-receipt .receipt__foot { font-size: 11pt; text-align: center; overflow-wrap: anywhere; }
+  body.is-printing-receipt .receipt__line { border-top: 2px dashed #000; margin: 3mm 0; }
+  body.is-printing-receipt .receipt__row { display: flex; justify-content: space-between; gap: 4mm; }
+  body.is-printing-receipt .receipt__total { font-size: 15pt; font-weight: 800; }
+}
+
+.editor-cat__head{flex-wrap:wrap}
+.input.cat-place{width:auto;min-width:130px}

@@ -103,14 +103,17 @@ export function mountDrawer(restaurantId, role) {
   auto.checked = config ? config.auto : true;
   if (config) printer.append(el('option', { value: config.printer, text: config.printer }));
 
-  const quick = button('Ouvrir la caisse', 'btn--primary', () => open());
-  quick.hidden = !config;
+  const openOrExplain = () => {
+    if (!readConfig()) throw new Error('Réglez d’abord « Tiroir-caisse de ce PC » : code, imprimante, puis « Enregistrer et tester ».');
+    return open();
+  };
+  const quick = button('Ouvrir la caisse', 'btn--primary', openOrExplain);
+  const quickCash = button('Ouvrir la caisse', 'btn--primary btn--block', openOrExplain);
 
   const save = () => {
     const value = { code: code.value.trim().toUpperCase(), printer: printer.value, auto: auto.checked };
     if (!value.code || !value.printer) throw new Error('Saisissez le code, puis touchez « Connecter » et choisissez l’imprimante.');
     if (!writeConfig(value)) throw new Error('Ce navigateur ne permet pas d’enregistrer le réglage.');
-    quick.hidden = false;
   };
 
   const connect = async () => {
@@ -139,7 +142,6 @@ export function mountDrawer(restaurantId, role) {
       writeConfig(null);
       code.value = '';
       printer.replaceChildren();
-      quick.hidden = true;
       toast('Ce PC n’est plus configuré comme caisse.');
     })
   );
@@ -147,6 +149,12 @@ export function mountDrawer(restaurantId, role) {
   const tables = document.querySelector('[data-panel-view="tables"] .page-head');
   const profile = document.querySelector('[data-panel-view="profile"] .profile');
   if (tables) tables.append(quick);
+  const cashHead = document.querySelector('[data-panel-view="cash"] > :first-child');
+  if (role === 'owner' && cashHead) {
+    cashHead.after(quickCash, card);
+    nodes = [quick, quickCash, card];
+    return;
+  }
   if (profile) profile.append(card);
   nodes = [quick, card];
 }

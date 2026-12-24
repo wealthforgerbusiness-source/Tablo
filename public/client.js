@@ -33,6 +33,7 @@ const state = {
   currency: 'USD',
   categories: [],
   activeCategory: 'all',
+  query: '',
   page: 0,
   totalPages: 1,
   cart: new Map(),
@@ -164,7 +165,46 @@ function canOrder() {
   return canOrderBase && state.acceptingOrders;
 }
 
+const fold = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+function setupSearch() {
+  const input = el('input', {
+    id: 'dish-search',
+    type: 'search',
+    class: 'fb-search',
+    placeholder: 'Rechercher un plat ou une boisson',
+    'aria-label': 'Rechercher dans le menu',
+    autocomplete: 'off',
+    enterkeyhint: 'search',
+    maxlength: '60'
+  });
+  input.addEventListener('input', () => {
+    clearTimeout(turnTimer);
+    $('#book-page').classList.remove(...TURN_CLASSES);
+    state.turning = false;
+    state.query = fold(input.value.trim());
+    state.page = 0;
+    renderPageContent();
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') input.blur();
+    event.stopPropagation();
+  });
+  $('#category-bar').before(input);
+}
+
 function getFilteredItems() {
+  if (state.query) {
+    const words = state.query.split(/\s+/);
+    return state.categories.flatMap((cat) =>
+      cat.items
+        .filter((item) => {
+          const text = fold(`${item.name} ${item.description} ${cat.name}`);
+          return words.every((word) => text.includes(word));
+        })
+        .map((item) => ({ ...item, categoryName: cat.name }))
+    );
+  }
   if (state.activeCategory === 'all') {
     const all = [];
     for (const cat of state.categories) {
@@ -242,7 +282,7 @@ function renderCategories() {
       'aria-pressed': active ? 'true' : 'false',
       on: {
         click: () => {
-          if (state.activeCategory === id) return;
+          if (state.activeCategory === id && !state.query) return;
           state.activeCategory = id;
           renderCategories();
           showCategory();
@@ -342,6 +382,7 @@ function renderPageContent() {
   const slice = items.slice(start, start + PAGE_SIZE);
 
   clear(list);
+  empty.textContent = state.query ? 'Aucun résultat pour votre recherche.' : 'Aucun plat dans cette catégorie.';
   if (slice.length === 0) {
     empty.hidden = false;
   } else {
@@ -393,6 +434,8 @@ function scrollToBook() {
 // Affiche la catégorie tout de suite, même si une page est en train de tourner.
 function showCategory() {
   clearTimeout(turnTimer);
+  state.query = '';
+  $('#dish-search').value = '';
   const pageEl = $('#book-page');
   pageEl.classList.remove(...TURN_CLASSES);
   state.turning = false;
@@ -431,8 +474,8 @@ function turnToPage(nextIndex, direction = 'next') {
     turnTimer = setTimeout(() => {
       pageEl.classList.remove(inClass);
       state.turning = false;
-    }, 260);
-  }, 180);
+    }, 620);
+  }, 420);
 }
 
 function cartSummary() {
@@ -540,8 +583,50 @@ function renderCartDialog() {
   }
 }
 
+function askConfirm() {
+  return new Promise((resolve) => {
+    const busy = state.tracking && !state.tracking.paid && state.tracking.status !== 'delivered';
+    const box = el('dialog', { class: 'fb-dialog fb-confirm' });
+    const done = (value) => {
+      box.close();
+      box.remove();
+      resolve(value);
+    };
+    box.append(
+      el('h2', { text: 'Vous ne prenez rien d’autre ?' }),
+      el('p', { text: busy ? 'Attention : vous avez déjà une commande en cours. Voulez-vous vraiment en envoyer une autre ?' : 'Vérifiez votre panier avant l’envoi. Tout sera préparé en une seule commande.' }),
+      el('button', { type: 'button', class: 'fb-btn fb-btn--primary fb-btn--block', text: 'Oui, envoyer ma commande', on: { click: () => done(true) } }),
+      el('button', { type: 'button', class: 'fb-link-btn', text: 'Non, j’ajoute autre chose', on: { click: () => done(false) } })
+    );
+    box.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      done(false);
+    });
+    document.body.append(box);
+    box.showModal();
+  });
+}
+
+function openBook(name) {
+  const cover = el('div', { class: 'fb-cover', 'aria-hidden': 'true' }, [
+    el('div', { class: 'fb-cover__sheet' }, [el('strong', { text: name }), el('span', { text: 'Le menu' })])
+  ]);
+  document.body.appendChild(cover);
+  setTimeout(() => cover.remove(), 2100);
+}
+
 async function submitOrder() {
   if (state.submitting) return;
+  if (!cartSummary().lines.length) return;
+  state.submitting = true;
+  $('#dlg-cart').close();
+  const confirmed = await askConfirm();
+  $('#dlg-cart').showModal();
+  state.submitting = false;
+  if (!confirmed) {
+    $('#dlg-cart').close();
+    return;
+  }
   const { lines } = cartSummary();
   if (lines.length === 0) return;
 
@@ -742,6 +827,7 @@ async function loadMenu() {
     updateCartUI(false);
     loadTracking();
     showState('menu');
+    openBook(data.name || 'Menu');
   } catch (error) {
     showState('error', 'Menu indisponible', error.message || 'Impossible de charger ce restaurant pour le moment.');
   }
@@ -795,6 +881,7 @@ function bindEvents() {
   });
 }
 
+setupSearch();
 bindEvents();
 registerSW();
 loadMenu();

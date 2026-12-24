@@ -456,10 +456,9 @@ function updateApproveHint() {
 
 function openApprove(restaurant) {
   state.target = restaurant;
-  $('#dlg-approve-text').textContent = `${restaurant.name} (${restaurant.ownerEmail || 'gérant inconnu'}) sera visible et pourra commencer à utiliser Tablo.`;
+  $('#dlg-approve-text').textContent = `${restaurant.name} (${restaurant.ownerEmail || 'gérant inconnu'}) sera accepté. Il pourra utiliser Tablo après le paiement de son abonnement.`;
   const priceInput = $('#approve-price');
   if (priceInput) priceInput.value = restaurant.priceUsd > 0 ? String(restaurant.priceUsd) : '10';
-  $('#approve-trial').value = '30';
   updateApproveHint();
   setFormError($('#form-approve'), '');
   openDialog($('#dlg-approve'));
@@ -616,21 +615,11 @@ async function deleteMember(restaurant, member) {
   }
 }
 
-function toLocalInput(iso) {
-  if (!iso) return '';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '';
-  const pad = (value) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 function openSub(restaurant) {
   state.target = restaurant;
   $('#dlg-sub-text').textContent = restaurant.name;
   $('#sub-price').value = String(restaurant.priceUsd);
-  $('#sub-until').value = toLocalInput(restaurant.paidUntil);
   $('#sub-grace').value = String(restaurant.graceDays);
-  $('#sub-trial').value = '';
   setFormError($('#form-sub'), '');
   openDialog($('#dlg-sub'));
 }
@@ -660,9 +649,7 @@ function setupDialogs() {
     event.preventDefault();
     if (!state.target) return undefined;
     const form = event.currentTarget;
-    const days = Number($('#approve-trial').value);
-    if (!Number.isInteger(days) || days < 0 || days > 365) return setFormError(form, 'Choisissez entre 0 et 365 jours.');
-    const body = { trialDays: days };
+    const body = {};
     if (approvePrice) {
       const priceUsd = Number(approvePrice.value.trim().replace(',', '.'));
       if (!Number.isFinite(priceUsd) || priceUsd < 0 || priceUsd > 100000) return setFormError(form, 'Prix mensuel invalide.');
@@ -689,18 +676,9 @@ function setupDialogs() {
     const form = event.currentTarget;
     const price = Number($('#sub-price').value.replace(',', '.'));
     const grace = Number($('#sub-grace').value);
-    const until = $('#sub-until').value;
     if (!Number.isFinite(price) || price < 0 || price > 100000) return setFormError(form, 'Prix invalide.');
     if (!Number.isInteger(grace) || grace < 0 || grace > 30) return setFormError(form, 'Les jours de grâce vont de 0 à 30.');
     const body = { priceUsd: price, graceDays: grace };
-    const rawTrial = $('#sub-trial').value.trim();
-    if (rawTrial !== '') {
-      const trial = Number(rawTrial);
-      if (!Number.isInteger(trial) || trial < 0 || trial > 365) return setFormError(form, "L'essai gratuit va de 0 à 365 jours.");
-      body.paidUntil = new Date(Date.now() + trial * 86400000).toISOString();
-    } else if (until) {
-      body.paidUntil = new Date(until).toISOString();
-    }
     const submit = $('button[type="submit"]', form);
     setBusy(submit, true);
     try {

@@ -618,7 +618,7 @@ const cspDirectives = {
   'style-src': ["'self'"],
   'img-src': ["'self'", 'data:', `https://${supabaseHost}`],
   'font-src': ["'self'"],
-  'connect-src': ["'self'", `https://${supabaseHost}`, `wss://${supabaseHost}`, 'http://127.0.0.1:9100'],
+  'connect-src': ["'self'", `https://${supabaseHost}`, `wss://${supabaseHost}`],
   'media-src': ["'self'"],
   'manifest-src': ["'self'"],
   'worker-src': ["'self'"],

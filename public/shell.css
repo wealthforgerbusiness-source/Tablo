@@ -885,3 +885,7 @@ body.shell .menu-list:empty { display: none; }
   .data-table tr { padding: 10px 0; border-bottom: 2px solid var(--brand-softer); }
   .data-table td { border: 0; padding: 4px 12px; text-align: left; overflow-wrap: anywhere; white-space: normal; }
 }
+
+.legal-ok { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; line-height: 1.45; cursor: pointer; }
+.legal-ok input { width: 20px; height: 20px; flex: none; accent-color: #fff; }
+.auth__card .legal-ok a { color: #fff; text-decoration: underline; }

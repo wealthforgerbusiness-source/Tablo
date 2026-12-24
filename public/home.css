@@ -56,7 +56,7 @@
 .h-install p{margin-top:10px;max-width:56ch}
 .h a.h-btn--light,.h button.h-btn--light{background-color:#fff;color:var(--ink);border-color:#fff}
 .h button.h-btn--light:hover{color:#fff;border-color:var(--ink)}
-.h-foot{display:flex;justify-content:space-between;padding:24px max(16px,calc((100% - 1120px)/2)) calc(24px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);font-weight:700}
+.h-foot{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;padding:24px max(16px,calc((100% - 1120px)/2)) calc(24px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);font-weight:700}
 .js-reveal{opacity:0;transform:translateY(28px)}
 .h-reveal{transition:opacity .6s,transform .6s}
 .h-backdrop{display:none}

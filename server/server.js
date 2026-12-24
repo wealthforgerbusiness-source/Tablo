@@ -2100,7 +2100,17 @@ app.get('/index.html', pageHandler('index.html'));
 app.get('/app.html', pageHandler('app.html'));
 app.get('/admin.html', pageHandler('admin.html'));
 
-app.use(express.static(PUBLIC_DIR, { index: false, dotfiles: 'ignore', maxAge: '1h' }));
+app.use(
+  express.static(PUBLIC_DIR, {
+    index: false,
+    dotfiles: 'ignore',
+    maxAge: '1h',
+    // Le code est revérifié à chaque visite : une mise à jour apparaît tout de suite.
+    setHeaders: (res, file) => {
+      if (/\.(js|css)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
+    }
+  })
+);
 
 app.use((req, res) => {
   res.status(404).type('text/plain').send('Page introuvable');

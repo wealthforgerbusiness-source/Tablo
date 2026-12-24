@@ -1438,7 +1438,19 @@ app.post(
     await reconcilePending(req.ctx.restaurant.id);
     const { data, error } = await db.from('restaurants').select('*').eq('id', req.ctx.restaurant.id).single();
     if (error) throw error;
-    res.set('Cache-Control', 'no-store').json({ restaurant: shapeRestaurant(data, true) });
+    const confirmed = await db
+      .from('payments')
+      .select('id')
+      .eq('restaurant_id', req.ctx.restaurant.id)
+      .eq('status', 'SUCCESS')
+      .eq('applied', true)
+      .gte('verified_at', new Date(Date.now() - 15 * 60000).toISOString())
+      .limit(1);
+    if (confirmed.error) throw confirmed.error;
+    res.set('Cache-Control', 'no-store').json({
+      restaurant: shapeRestaurant(data, true),
+      paymentConfirmed: confirmed.data.length > 0
+    });
   })
 );
 app.post(
@@ -1790,7 +1802,6 @@ adminRouter.post(
     const id = uuidSchema.parse(req.params.id);
     const body = z
       .object({
-        trialDays: z.number().int().min(0).max(365).default(30),
         priceUsd: z.number().min(0).max(100000).optional()
       })
       .strict()
@@ -1801,13 +1812,10 @@ adminRouter.post(
     if (restaurant.status === 'approved') throw new HttpError(409, 'Ce restaurant est déjà accepté');
     const update = { status: 'approved' };
     if (body.priceUsd !== undefined) update.price_usd = Math.round(body.priceUsd * 100) / 100;
-    const stillPaid = restaurant.paid_until && Date.parse(restaurant.paid_until) > Date.now();
-    if (!stillPaid && body.trialDays > 0) update.paid_until = new Date(Date.now() + body.trialDays * DAY_MS).toISOString();
     const updated = await db.from('restaurants').update(update).eq('id', id);
     if (updated.error) throw updated.error;
     menuCache.delete(restaurant.slug);
     await audit(req.admin, 'restaurant_accepte', id, {
-      trialDays: body.trialDays,
       priceUsd: body.priceUsd !== undefined ? update.price_usd : Number(restaurant.price_usd)
     });
     res.json({ ok: true });
@@ -1836,7 +1844,6 @@ adminRouter.patch(
     const body = z
       .object({
         priceUsd: z.number().min(0).max(100000).optional(),
-        paidUntil: z.string().datetime({ offset: true }).optional(),
         graceDays: z.number().int().min(0).max(30).optional()
       })
       .strict()
@@ -1844,7 +1851,6 @@ adminRouter.patch(
       .parse(req.body);
     const update = {};
     if (body.priceUsd !== undefined) update.price_usd = Math.round(body.priceUsd * 100) / 100;
-    if (body.paidUntil !== undefined) update.paid_until = new Date(body.paidUntil).toISOString();
     if (body.graceDays !== undefined) update.grace_days = body.graceDays;
     const { data, error } = await db.from('restaurants').update(update).eq('id', id).select('id').maybeSingle();
     if (error) throw error;

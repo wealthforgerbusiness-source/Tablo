@@ -795,9 +795,17 @@ async function openNewOrder() {
         const step = (text, delta, label) => el('button', { type: 'button', class: 'btn btn--secondary order__step', text, aria: { label: `${label} ${item.name}` }, on: { click: () => change(delta) } });
         const minus = step('−', -1, 'Retirer');
         minus.disabled = true;
+        const thumb = el('div', { class: 'order__thumb', aria: { hidden: 'true' } });
+        const initial = String(item.name).trim().charAt(0).toUpperCase();
+        if (item.image) {
+          const photo = el('img', { src: item.image, alt: '', loading: 'lazy', decoding: 'async' });
+          photo.addEventListener('error', () => thumb.replaceChildren(initial));
+          thumb.append(photo);
+        } else thumb.append(initial);
         const row = el(
           'div',
           { class: 'order__item' },
+          thumb,
           el('div', { class: 'order__info' }, el('span', { class: 'order__name', text: item.name }), el('span', { class: 'order__price', text: money(item.price) })),
           el('div', { class: 'order__stepper' }, minus, count, step('+', 1, 'Ajouter'))
         );

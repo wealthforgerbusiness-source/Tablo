@@ -147,7 +147,15 @@ function renderDays(list) {
         'details',
         { class: 'list-item' },
         el('summary', { text: `${day.date.split('-').reverse().join('/')} · ${day.orders} commande(s) · ${money(day.total)}` }),
-        Object.entries(day.dishes).map(([name, qty]) => el('div', { class: 'text-xs', text: `${qty} × ${name}` }))
+        Object.entries(day.dishes).map(([name, qty]) => el('div', { class: 'text-xs', text: `${qty} × ${name}` })),
+        (day.list || []).map((order) =>
+          el(
+            'div',
+            { class: 'row row--between' },
+            el('span', { class: 'text-sm', text: `${formatTime(order.created_at)} · Table ${order.table_number} · ${money(order.total)}` }),
+            el('button', { type: 'button', class: 'btn btn--ghost btn--sm', text: 'Supprimer', on: { click: () => openRemove(order) } })
+          )
+        )
       )
     );
   }
@@ -253,6 +261,10 @@ function printOrderReceipt(order) {
       'div',
       { class: 'receipt' },
       el('h2', { class: 'receipt__title', text: restName }),
+      [state.restaurant.address, state.restaurant.phone && `Tél : ${state.restaurant.phone}`, state.restaurant.contactEmail]
+        .filter(Boolean)
+        .map((text) => el('div', { class: 'receipt__meta', text })),
+      el('div', { class: 'receipt__line' }),
       el('div', { class: 'receipt__meta', text: `Table ${order.table_number} · ${formatDateTime(order.created_at)}` }),
       el('div', { class: 'receipt__meta', text: `Commande #${String(order.id).slice(0, 8).toUpperCase()}` }),
       el('div', { class: 'receipt__line' }),
@@ -261,7 +273,7 @@ function printOrderReceipt(order) {
       el('div', { class: 'receipt__row receipt__total' }, el('span', { text: 'TOTAL' }), el('span', { text: money(order.total) })),
       el('div', { class: 'receipt__meta', text: order.paid ? 'Statut : PAYÉ' : 'Statut : À PAYER' }),
       order.note ? el('div', { class: 'receipt__note', text: `Note : ${order.note}` }) : null,
-      el('div', { class: 'receipt__foot', text: 'Merci pour votre visite !' })
+      el('div', { class: 'receipt__foot', text: state.restaurant.receiptFooter || 'Merci pour votre visite !' })
     )
   );
   document.body.classList.add('is-printing-receipt');
@@ -681,6 +693,155 @@ function normalizeOrder(row) {
   };
 }
 
+function openSheet(title, ...content) {
+  const dialog = el('dialog', { class: 'dialog' });
+  dialog.append(
+    el(
+      'div',
+      { class: 'dialog__body stack sheet' },
+      el('h2', { class: 'dialog__title', text: title }),
+      ...content,
+      el('button', { type: 'button', class: 'btn btn--ghost', text: 'Fermer', on: { click: () => dialog.close() } })
+    )
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+function openRemove(order) {
+  let dialog = null;
+  const run = async (index, label) => {
+    dialog.close();
+    const ok = await confirmDialog({ title: 'Supprimer ?', message: label, confirmLabel: 'Supprimer', danger: true });
+    if (!ok) return;
+    try {
+      await api(`/api/staff/orders/${order.id}/remove`, { method: 'POST', body: { index, count: order.items.length } });
+      await Promise.all([loadOrders(), loadStats()]);
+      if (cashMode === 'month') await loadMonthlySales(cashMonthValue);
+      renderAll();
+      toast('Vente mise à jour.', { type: 'success' });
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    }
+  };
+  const button = (text, index, label) =>
+    el('button', { type: 'button', class: 'btn btn--secondary', text, on: { click: () => run(index, label) } });
+  dialog = openSheet(
+    `Table ${order.table_number}`,
+    order.items.length > 1
+      ? order.items.map((item, index) => button(`Retirer ${item.qty}× ${item.name}`, index, `${item.qty}× ${item.name} sera retiré.`))
+      : null,
+    button('Supprimer toute la commande', null, 'La commande entière sera supprimée.')
+  );
+}
+
+async function openNewOrder() {
+  let menu;
+  try {
+    menu = await api(`/api/public/menu/${encodeURIComponent(state.restaurant.slug)}`);
+  } catch (error) {
+    toast(errorMessage(error), { type: 'error' });
+    return;
+  }
+  const cart = new Map();
+  const total = el('strong', { text: money(0) });
+  const table = el('input', { class: 'input', type: 'number', min: '1', max: '999', value: '1', 'aria-label': 'Numéro de table' });
+  const note = el('input', { class: 'input', type: 'text', maxlength: '300', placeholder: 'Note (facultatif)' });
+  const update = () => {
+    let sum = 0;
+    for (const line of cart.values()) sum += Math.round(Number(line.price) * 100) * line.qty;
+    total.textContent = money(sum / 100);
+  };
+  const rows = ((menu.menu && menu.menu.categories) || []).flatMap((category) => [
+    el('div', { class: 'text-strong', text: category.name }),
+    ...(category.items || [])
+      .filter((item) => item.available)
+      .map((item) => {
+        const count = el('strong', { text: '0' });
+        const change = (delta) => {
+          const qty = Math.max(0, Math.min(20, ((cart.get(item.id) || {}).qty || 0) + delta));
+          if (qty) cart.set(item.id, { price: item.price, qty });
+          else cart.delete(item.id);
+          count.textContent = String(qty);
+          update();
+        };
+        const step = (text, delta) => el('button', { type: 'button', class: 'btn btn--secondary btn--sm', text, on: { click: () => change(delta) } });
+        return el(
+          'div',
+          { class: 'row row--between' },
+          el('span', { class: 'grow', text: `${item.name} · ${money(item.price)}` }),
+          el('div', { class: 'cluster' }, step('−', -1), count, step('+', 1))
+        );
+      })
+  ]);
+  let dialog = null;
+  const submit = el('button', { type: 'button', class: 'btn btn--primary', text: 'Valider la commande' });
+  submit.addEventListener('click', async () => {
+    if (!cart.size || !table.reportValidity()) return;
+    setBusy(submit, true);
+    try {
+      const body = { table: Number(table.value), items: Array.from(cart, ([id, line]) => ({ id, qty: line.qty })) };
+      if (note.value.trim()) body.note = note.value.trim();
+      const order = await api('/api/staff/orders', { method: 'POST', body });
+      dialog.close();
+      await Promise.all([loadOrders(), loadStats()]);
+      renderAll();
+      const print = await confirmDialog({ title: 'Commande ajoutée', message: 'Imprimer le reçu maintenant ?', confirmLabel: 'Imprimer' });
+      if (print) printOrderReceipt(order);
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    } finally {
+      setBusy(submit, false);
+    }
+  });
+  dialog = openSheet('Nouvelle commande', el('label', { class: 'label', text: 'Table' }), table, ...rows, note, total, submit);
+}
+
+function setupExtras() {
+  const view = $('[data-panel-view="orders"]');
+  const add = el('button', { type: 'button', class: 'btn btn--primary', text: 'Nouvelle commande', on: { click: () => {
+    if (!['owner', 'waiter'].includes(state.role)) {
+      toast('Action réservée au gérant et aux serveurs.', { type: 'error' });
+      return;
+    }
+    openNewOrder();
+  } } });
+  view.prepend(add);
+  const fields = [['address', 'Adresse', 'text', 200], ['phone', 'Téléphone', 'tel', 60], ['contactEmail', 'Email', 'email', 254], ['receiptFooter', 'Message en bas du reçu', 'text', 160]];
+  const form = el('form', { class: 'card card--pad stack', id: 'infos-form' });
+  for (const [name, label, type, max] of fields) {
+    form.append(el('label', { class: 'label', for: `info-${name}`, text: label }), el('input', { class: 'input', id: `info-${name}`, name, type, maxlength: String(max) }));
+  }
+  form.append(el('button', { class: 'btn btn--primary', type: 'submit', text: 'Enregistrer les informations' }));
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries(fields.map(([name]) => [name, form.elements[name].value.trim()]));
+    try {
+      await api('/api/restaurant/infos', { method: 'PATCH', body });
+      Object.assign(state.restaurant, body);
+      toast('Informations enregistrées.', { type: 'success' });
+    } catch (error) {
+      toast(errorMessage(error), { type: 'error' });
+    }
+  });
+  $('#settings-form').after(form);
+  setInterval(async () => {
+    if (document.hidden || $('#view-app').hidden || !state.restaurant) return;
+    const known = Array.from(state.orders.keys());
+    try {
+      const alive = new Set((await fetchTodayOrders(state.restaurant.id)).map((row) => row.id));
+      const gone = known.filter((id) => !alive.has(id));
+      if (!gone.length) return;
+      gone.forEach((id) => state.orders.delete(id));
+      renderAll();
+    } catch {
+      return;
+    }
+  }, 30000);
+}
+
 async function loadOrders() {
   const rows = await fetchTodayOrders(state.restaurant.id);
   state.orders = new Map(rows.map((row) => [row.id, normalizeOrder(row)]));
@@ -863,6 +1024,7 @@ function orderActions(order) {
     actions.push(actionButton('Table payée', 'btn--primary', () => payTable(order.table_number)));
   }
   if (waiter) {
+    if (!order.paid || state.role === 'owner') actions.push(actionButton('Supprimer', 'btn--danger', async () => openRemove(order)));
     actions.push(actionButton('Reçu', 'btn--ghost', async () => printOrderReceipt(order), true));
   }
   return actions;
@@ -1188,9 +1350,23 @@ function categoryCard(category) {
     name.removeAttribute('aria-invalid');
     markDirty();
   });
+  const place = el(
+    'select',
+    { class: 'input cat-place', aria: { label: 'Position de la catégorie' } },
+    categories.map((entry, index) => el('option', { value: String(index), text: `Position ${index + 1}` }))
+  );
+  place.value = String(position);
+  place.addEventListener('change', () => {
+    categories.splice(position, 1);
+    categories.splice(Number(place.value), 0, category);
+    markDirty();
+    renderMenuEditor();
+    toast('Ordre modifié. Appuyez sur Enregistrer.', { type: 'success' });
+  });
   const head = el(
     'div',
     { class: 'editor-cat__head' },
+    place,
     el('div', { class: 'grow' }, name),
     iconButton(
       'chevron-down',
@@ -1779,6 +1955,7 @@ function renderSettings() {
   const restaurant = state.restaurant;
   $('#settings-name').value = restaurant.name;
   setUploaderImage($('#logo-uploader'), restaurant.logoUrl);
+  for (const name of ['address', 'phone', 'contactEmail', 'receiptFooter']) $(`#info-${name}`).value = restaurant[name] || '';
   $('#menu-link').value = `${window.location.origin}/?r=${restaurant.slug}`;
 }
 
@@ -2032,6 +2209,7 @@ async function boot() {
   setupInviteDialog();
   setupBilling();
   setupSettings();
+  setupExtras();
   wakeServer();
   window.addEventListener('tablo:session-expired', () => {
     if ($('#view-app').hidden) return;

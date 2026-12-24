@@ -617,7 +617,7 @@ function renderSubscription() {
   }
   if (current === 'blocked') {
     const manual = restaurant.blockedManually;
-    $('#banner-blocked-title').textContent = manual ? 'Restaurant bloqué par l\'administration' : 'Abonnement expiré';
+    $('#banner-blocked-title').textContent = manual ? 'Restaurant bloqué par l\'administration' : restaurant.paidUntil ? 'Abonnement expiré' : 'Abonnement à payer';
     $('#banner-blocked-text').textContent = manual
       ? 'Les données restent visibles, mais les commandes et les modifications sont désactivées. Contactez l\'équipe Tablo.'
       : state.role === 'owner'
@@ -737,6 +737,8 @@ function openRemove(order) {
   );
 }
 
+const fold = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 async function openNewOrder() {
   let menu;
   try {
@@ -746,38 +748,110 @@ async function openNewOrder() {
     return;
   }
   const cart = new Map();
-  const total = el('strong', { text: money(0) });
-  const table = el('input', { class: 'input', type: 'number', min: '1', max: '999', value: '1', 'aria-label': 'Numéro de table' });
-  const note = el('input', { class: 'input', type: 'text', maxlength: '300', placeholder: 'Note (facultatif)' });
+  const groups = [];
+  let onlySelected = false;
+  const total = el('strong', { class: 'order__total', text: money(0) });
+  const table = el('input', { class: 'input', id: 'order-table', type: 'number', inputmode: 'numeric', min: '1', max: '999', value: '1', required: true });
+  const search = el('input', { class: 'input', id: 'order-search', type: 'search', placeholder: 'Rechercher un plat', autocomplete: 'off', enterkeyhint: 'search', maxlength: '60' });
+  const note = el('input', { class: 'input', type: 'text', maxlength: '300', placeholder: 'Note (facultatif)', aria: { label: 'Note' } });
+  const empty = el('p', { class: 'order__empty', text: 'Aucun plat trouvé.', role: 'status' });
+  const selection = el('button', { type: 'button', class: 'order__selection', aria: { pressed: 'false' } });
+  const submit = el('button', { type: 'button', class: 'btn btn--primary order__submit', text: 'Valider la commande' });
+
+  const filter = () => {
+    const words = fold(search.value.trim()).split(/\s+/).filter(Boolean);
+    let found = 0;
+    for (const group of groups) {
+      let visible = 0;
+      for (const entry of group.entries) {
+        const show = words.every((word) => entry.text.includes(word)) && (!onlySelected || cart.has(entry.id));
+        entry.row.hidden = !show;
+        if (show) visible += 1;
+      }
+      group.section.hidden = !visible;
+      found += visible;
+    }
+    empty.hidden = found > 0;
+  };
+
   const update = () => {
     let sum = 0;
-    for (const line of cart.values()) sum += Math.round(Number(line.price) * 100) * line.qty;
+    let count = 0;
+    for (const line of cart.values()) {
+      sum += Math.round(Number(line.price) * 100) * line.qty;
+      count += line.qty;
+    }
     total.textContent = money(sum / 100);
+    submit.disabled = !count;
+    selection.disabled = !count && !onlySelected;
+    selection.textContent = onlySelected ? 'Voir tout le menu' : count ? `Voir la sélection (${count})` : 'Aucun plat choisi';
   };
-  const rows = ((menu.menu && menu.menu.categories) || []).flatMap((category) => [
-    el('div', { class: 'text-strong', text: category.name }),
-    ...(category.items || [])
+
+  const sections = ((menu.menu && menu.menu.categories) || []).map((category) => {
+    const entries = (category.items || [])
       .filter((item) => item.available)
       .map((item) => {
-        const count = el('strong', { text: '0' });
-        const change = (delta) => {
+        const count = el('output', { class: 'order__qty', text: '0' });
+        const step = (text, delta, label) => el('button', { type: 'button', class: 'btn btn--secondary order__step', text, aria: { label: `${label} ${item.name}` }, on: { click: () => change(delta) } });
+        const minus = step('−', -1, 'Retirer');
+        minus.disabled = true;
+        const row = el(
+          'div',
+          { class: 'order__item' },
+          el('div', { class: 'order__info' }, el('span', { class: 'order__name', text: item.name }), el('span', { class: 'order__price', text: money(item.price) })),
+          el('div', { class: 'order__stepper' }, minus, count, step('+', 1, 'Ajouter'))
+        );
+        function change(delta) {
           const qty = Math.max(0, Math.min(20, ((cart.get(item.id) || {}).qty || 0) + delta));
           if (qty) cart.set(item.id, { price: item.price, qty });
           else cart.delete(item.id);
           count.textContent = String(qty);
+          minus.disabled = !qty;
+          row.classList.toggle('is-picked', qty > 0);
           update();
-        };
-        const step = (text, delta) => el('button', { type: 'button', class: 'btn btn--secondary btn--sm', text, on: { click: () => change(delta) } });
-        return el(
-          'div',
-          { class: 'row row--between' },
-          el('span', { class: 'grow', text: `${item.name} · ${money(item.price)}` }),
-          el('div', { class: 'cluster' }, step('−', -1), count, step('+', 1))
-        );
-      })
-  ]);
-  let dialog = null;
-  const submit = el('button', { type: 'button', class: 'btn btn--primary', text: 'Valider la commande' });
+        }
+        return { id: item.id, row, text: fold(`${item.name} ${category.name} ${item.description || ''}`) };
+      });
+    const section = el('section', null, el('h3', { class: 'order__category', text: category.name }), ...entries.map((entry) => entry.row));
+    groups.push({ section, entries });
+    return section;
+  });
+
+  const list = el('div', { class: 'order__list' }, ...sections, empty, note);
+  const dialog = el('dialog', { class: 'dialog order-dialog', aria: { label: 'Nouvelle commande' } });
+  dialog.append(
+    el(
+      'div',
+      { class: 'order__head' },
+      el('div', { class: 'order__title' }, el('h2', { class: 'dialog__title', text: 'Nouvelle commande' }), el('button', { type: 'button', class: 'btn btn--ghost btn--sm', text: 'Fermer', on: { click: () => dialog.close() } })),
+      el(
+        'div',
+        { class: 'order__fields' },
+        el('div', null, el('label', { class: 'label', for: 'order-table', text: 'Table' }), table),
+        el('div', null, el('label', { class: 'label', for: 'order-search', text: 'Recherche' }), search)
+      )
+    ),
+    list,
+    el('div', { class: 'order__foot' }, el('div', { class: 'order__summary' }, selection, total), submit)
+  );
+
+  search.addEventListener('input', () => {
+    onlySelected = false;
+    filter();
+    update();
+    list.scrollTop = 0;
+  });
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') search.blur();
+  });
+  selection.addEventListener('click', () => {
+    onlySelected = !onlySelected;
+    selection.setAttribute('aria-pressed', String(onlySelected));
+    search.value = '';
+    filter();
+    update();
+    list.scrollTop = 0;
+  });
   submit.addEventListener('click', async () => {
     if (!cart.size || !table.reportValidity()) return;
     setBusy(submit, true);
@@ -796,7 +870,12 @@ async function openNewOrder() {
       setBusy(submit, false);
     }
   });
-  dialog = openSheet('Nouvelle commande', el('label', { class: 'label', text: 'Table' }), table, ...rows, note, total, submit);
+
+  filter();
+  update();
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 function setupExtras() {
@@ -1913,7 +1992,7 @@ async function startCheckout(currency, button) {
   }
 }
 
-async function refreshBilling(button) {
+async function refreshBilling(button, silent = false) {
   setBusy(button, true);
   try {
     const result = await api('/api/billing/refresh', { method: 'POST' });
@@ -1922,12 +2001,15 @@ async function refreshBilling(button) {
     renderIdentity();
     renderAll();
     await loadBilling();
-    if (computeState(state.restaurant) === 'active') {
+    if (result.paymentConfirmed) {
       $('#banner-paid').hidden = false;
       setTimeout(() => {
         $('#banner-paid').hidden = true;
       }, 12000);
+    } else if (!silent) {
+      toast('Aucun paiement confirmé pour le moment.', { type: 'info' });
     }
+    return Boolean(result.paymentConfirmed);
   } catch (error) {
     toast(errorMessage(error), { type: 'error' });
   } finally {
@@ -1945,9 +2027,8 @@ function setupBilling() {
 async function pollAfterPayment() {
   showView('billing');
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    await refreshBilling($('#billing-refresh'));
-    if (computeState(state.restaurant) === 'active') return;
-    await sleep(4000);
+    if (await refreshBilling($('#billing-refresh'), attempt < 4)) return;
+    if (attempt < 4) await sleep(4000);
   }
 }
 

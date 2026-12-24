@@ -131,6 +131,10 @@ function shapeRestaurant(restaurant, isOwner) {
     graceDays: restaurant.grace_days,
     graceEndsAt: graceEndsAt(restaurant),
     blockedManually: restaurant.blocked_manually,
+    address: restaurant.address || '',
+    phone: restaurant.phone || '',
+    contactEmail: restaurant.contact_email || '',
+    receiptFooter: restaurant.receipt_footer || '',
     ...(isOwner ? { priceUsd: Number(restaurant.price_usd) } : {})
   };
 }
@@ -1437,6 +1441,97 @@ app.post(
     res.set('Cache-Control', 'no-store').json({ restaurant: shapeRestaurant(data, true) });
   })
 );
+app.post(
+  '/api/staff/orders',
+  staff(['owner', 'waiter'], { write: true }),
+  limiter(60000, 30, { keyGenerator: byUser }),
+  smallJson,
+  wrap(async (req, res) => {
+    const body = z
+      .object({ table: orderSchema.shape.table, items: orderSchema.shape.items, note: orderSchema.shape.note })
+      .strict()
+      .parse(req.body);
+    const rid = req.ctx.restaurant.id;
+    const { data: row, error } = await db.from('menus').select('data').eq('restaurant_id', rid).maybeSingle();
+    if (error) throw error;
+    const index = new Map();
+    for (const category of (row && row.data && row.data.categories) || []) {
+      for (const item of category.items || []) index.set(item.id, item);
+    }
+    const lines = [];
+    let totalCents = 0;
+    const seen = new Set();
+    for (const requested of body.items) {
+      const item = index.get(requested.id);
+      if (!item || !item.available || seen.has(requested.id)) throw new HttpError(409, 'Un article n\'est plus disponible.');
+      seen.add(requested.id);
+      const unit = toCents(item.price);
+      totalCents += unit * requested.qty;
+      lines.push({ id: item.id, name: item.name, price: centsToString(unit), qty: requested.qty });
+    }
+    if (totalCents <= 0 || totalCents >= 10000000000) throw new HttpError(400, 'Montant de commande invalide');
+    const created = await db.rpc('create_order', {
+      p_restaurant: rid,
+      p_table: body.table,
+      p_items: lines,
+      p_total: centsToString(totalCents),
+      p_note: body.note || null,
+      p_tracking_hash: sha256(newToken())
+    });
+    if (created.error) throw created.error;
+    res.status(201).json({ id: created.data, table_number: body.table, items: lines, total: centsToString(totalCents), note: body.note || null, paid: false, created_at: new Date().toISOString() });
+  })
+);
+
+app.post(
+  '/api/staff/orders/:id/remove',
+  staff(['owner', 'waiter'], { write: true }),
+  limiter(60000, 40, { keyGenerator: byUser }),
+  smallJson,
+  wrap(async (req, res) => {
+    const id = uuidSchema.parse(req.params.id);
+    const body = z
+      .object({ index: z.number().int().min(0).max(49).nullable(), count: z.number().int().min(1).max(50) })
+      .strict()
+      .parse(req.body);
+    const { member, restaurant, user } = req.ctx;
+    const { data: order, error } = await db
+      .from('orders')
+      .select('day,paid,items,total,table_number')
+      .eq('id', id)
+      .eq('restaurant_id', restaurant.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!order) throw new HttpError(404, 'Commande introuvable');
+    const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+    if (member.role !== 'owner' && (order.paid || order.day !== today)) {
+      throw new HttpError(403, 'Seul le gérant peut supprimer une vente payée ou ancienne.');
+    }
+    const result = await db.rpc('remove_order', { p_restaurant: restaurant.id, p_order: id, p_index: body.index, p_count: body.count });
+    if (result.error) throw new HttpError(409, 'La commande a changé. Actualisez la liste.');
+    await audit(user, 'order.remove', restaurant.id, { orderId: id, index: body.index, before: order });
+    res.json({ ok: true });
+  })
+);
+
+app.patch(
+  '/api/restaurant/infos',
+  staff(['owner'], { write: true }),
+  smallJson,
+  wrap(async (req, res) => {
+    const body = z
+      .object({ address: txt(0, 200), phone: txt(0, 60), contactEmail: z.union([z.literal(''), emailSchema]), receiptFooter: txt(0, 160) })
+      .strict()
+      .parse(req.body);
+    const { error } = await db
+      .from('restaurants')
+      .update({ address: body.address || null, phone: body.phone || null, contact_email: body.contactEmail || null, receipt_footer: body.receiptFooter || null })
+      .eq('id', req.ctx.restaurant.id);
+    if (error) throw error;
+    res.json({ ok: true });
+  })
+);
+
 app.get(
   '/api/sales',
   staff(['owner']),
@@ -1452,7 +1547,7 @@ app.get(
     const to = new Date(Date.UTC(year, month, 1, -1, 0, 0)).toISOString();
     const { data, error } = await db
       .from('orders')
-      .select('items,total,paid,created_at')
+      .select('id,table_number,items,total,paid,created_at')
       .eq('restaurant_id', req.ctx.restaurant.id)
       .gte('created_at', from)
       .lt('created_at', to)
@@ -1470,7 +1565,8 @@ app.get(
       if (order.paid) paidAmount += orderTotal;
       const items = Array.isArray(order.items) ? order.items : [];
       const date = new Date(Date.parse(order.created_at) + 3600000).toISOString().slice(0, 10);
-      const day = days.get(date) || { date, orders: 0, total: 0, dishes: {} };
+      const day = days.get(date) || { date, orders: 0, total: 0, dishes: {}, list: [] };
+      day.list.push({ id: order.id, table_number: order.table_number, items, total: order.total, paid: order.paid, created_at: order.created_at });
       day.orders += 1;
       day.total = Math.round((day.total + orderTotal) * 100) / 100;
       for (const item of items) {

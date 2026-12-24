@@ -1,4 +1,4 @@
-const VERSION = 'tablo-v13';
+const VERSION = 'tablo-v14';
 const STATIC_CACHE = `${VERSION}-static`;
 const NETWORK_TIMEOUT_MS = 4000;
 

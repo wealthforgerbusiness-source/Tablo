@@ -75,7 +75,7 @@ body.shell .order__fields{display:grid;grid-template-columns:84px minmax(0,1fr);
 body.shell .order__fields .input{width:100%;min-width:0;height:48px;font-size:16px}
 body.shell .order__list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 20px 16px}
 body.shell .order__category{margin:16px 0 4px;font-size:1rem}
-body.shell .order__item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+body.shell .order__item{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 body.shell .order__item.is-picked{margin:0 -10px;padding:10px;border-radius:14px;background:#7d040f}
 body.shell .order__info{display:grid;gap:2px;overflow-wrap:anywhere}
 body.shell .order__name{font-weight:650;line-height:1.35}
@@ -96,4 +96,12 @@ body.shell .order__submit:disabled{opacity:.55}
 @media(max-width:599px){
 body.shell dialog.order-dialog{width:100%;margin:auto 0 0;padding:0;border-radius:24px 24px 0 0}
 body.shell .order__head,body.shell .order__list{padding-left:16px;padding-right:16px}
+}
+body.shell .order__thumb{width:64px;height:64px;display:grid;place-items:center;overflow:hidden;border-radius:14px;background:#7d040f;font-size:1.4rem;font-weight:800}
+body.shell .order__thumb img{width:100%;height:100%;object-fit:cover}
+@media(max-width:400px){
+body.shell .order__item{grid-template-columns:48px minmax(0,1fr) auto;gap:8px}
+body.shell .order__thumb{width:48px;height:48px;border-radius:12px}
+body.shell .order__step{width:40px;min-width:40px}
+body.shell .order__qty{width:26px}
 }

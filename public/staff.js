@@ -59,6 +59,18 @@ import {
   STATE_LABELS,
   ORDER_LABELS
 } from '/core.js';
+import {
+  saveSnapshot,
+  loadSnapshot,
+  clearSnapshot,
+  newClientId,
+  queuedOrders,
+  enqueueOrder,
+  updateQueued,
+  removeQueued,
+  isNetworkError,
+  syncQueue
+} from '/offline.js';
 
 const NAV = [
   { id: 'orders', label: 'Commandes', icon: 'list', roles: ['owner', 'waiter', 'kitchen'] },
@@ -101,7 +113,9 @@ const state = {
   billing: null,
   drawer: null,
   timers: [],
-  ready: false
+  ready: false,
+  offline: false,
+  offlineMenu: null
 };
 
 let cashMode = 'day';
@@ -266,7 +280,7 @@ function printOrderReceipt(order) {
         .map((text) => el('div', { class: 'receipt__meta', text })),
       el('div', { class: 'receipt__line' }),
       el('div', { class: 'receipt__meta', text: `Table ${order.table_number} · ${formatDateTime(order.created_at)}` }),
-      el('div', { class: 'receipt__meta', text: `Commande #${String(order.id).slice(0, 8).toUpperCase()}` }),
+      el('div', { class: 'receipt__meta', text: `Commande #${order.ref || String(order.id).slice(0, 8).toUpperCase()}` }),
       el('div', { class: 'receipt__line' }),
       el('div', { class: 'receipt__items' }, rows),
       el('div', { class: 'receipt__line' }),
@@ -678,7 +692,7 @@ function setLive(online) {
   state.online = online;
   const indicator = $('#live-indicator');
   indicator.classList.toggle('is-offline', !online);
-  indicator.textContent = online ? 'En direct' : 'Reconnexion...';
+  indicator.textContent = online ? 'En direct' : state.offline && !navigator.onLine ? 'Hors ligne' : 'Reconnexion...';
 }
 
 function normalizeOrder(row) {
@@ -743,11 +757,24 @@ function openRemove(order) {
 const fold = (value) => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 async function openNewOrder() {
-  let menu;
-  try {
-    menu = await api(`/api/public/menu/${encodeURIComponent(state.restaurant.slug)}`);
-  } catch (error) {
-    toast(errorMessage(error), { type: 'error' });
+  if (!canWrite()) {
+    toast('Action indisponible : abonnement expiré ou restaurant bloqué.', { type: 'error' });
+    return;
+  }
+  let menu = null;
+  if (!state.offline && navigator.onLine) {
+    try {
+      menu = await api(`/api/public/menu/${encodeURIComponent(state.restaurant.slug)}`, { retries: 0, timeout: 4000 });
+    } catch (error) {
+      if (!isNetworkError(error)) {
+        toast(errorMessage(error), { type: 'error' });
+        return;
+      }
+    }
+  }
+  if (!menu && state.offlineMenu) menu = { menu: state.offlineMenu };
+  if (!menu) {
+    toast('Menu indisponible hors ligne. Ouvrez une fois l\'application avec Internet.', { type: 'error' });
     return;
   }
   const cart = new Map();
@@ -866,14 +893,32 @@ async function openNewOrder() {
   submit.addEventListener('click', async () => {
     if (!cart.size || !table.reportValidity()) return;
     setBusy(submit, true);
+    const clientId = newClientId();
+    const body = { table: Number(table.value), items: Array.from(cart, ([id, line]) => ({ id, qty: line.qty })) };
+    if (note.value.trim()) body.note = note.value.trim();
     try {
-      const body = { table: Number(table.value), items: Array.from(cart, ([id, line]) => ({ id, qty: line.qty })) };
-      if (note.value.trim()) body.note = note.value.trim();
-      const order = await api('/api/staff/orders', { method: 'POST', body });
+      let order = null;
+      if (!state.offline && navigator.onLine) {
+        try {
+          order = await api('/api/staff/orders', { method: 'POST', body: { ...body, clientId }, timeout: 8000 });
+        } catch (error) {
+          if (!isNetworkError(error)) throw error;
+        }
+      }
+      const queued = !order;
+      if (queued) order = buildOfflineOrder(clientId, body, menu);
+      if (queued && !enqueueOrder(order)) throw new ApiError(400, 'Mémoire du téléphone pleine : commande non enregistrée.');
       dialog.close();
-      await Promise.all([loadOrders(), loadStats()]);
-      renderAll();
-      const print = await confirmDialog({ title: 'Commande ajoutée', message: 'Imprimer le reçu maintenant ?', confirmLabel: 'Imprimer' });
+      if (queued) renderQueue();
+      else {
+        await Promise.all([loadOrders(), loadStats()]).catch(() => null);
+        renderAll();
+      }
+      const print = await confirmDialog({
+        title: queued ? 'Commande enregistrée hors ligne' : 'Commande ajoutée',
+        message: 'Imprimer le reçu maintenant ?',
+        confirmLabel: 'Imprimer'
+      });
       if (print) printOrderReceipt(order);
     } catch (error) {
       toast(errorMessage(error), { type: 'error' });
@@ -889,6 +934,124 @@ async function openNewOrder() {
   dialog.showModal();
 }
 
+function buildOfflineOrder(clientId, body, menu) {
+  const index = new Map();
+  for (const category of (menu.menu && menu.menu.categories) || []) {
+    for (const item of category.items || []) index.set(item.id, item);
+  }
+  const items = body.items.map(({ id, qty }) => ({ id, qty, name: index.get(id).name, price: index.get(id).price }));
+  const total = items.reduce((sum, item) => sum + cents(item.price) * item.qty, 0) / 100;
+  return {
+    id: clientId,
+    clientId,
+    ref: `HL-${clientId.slice(0, 6).toUpperCase()}`,
+    restaurantId: state.restaurant.id,
+    body,
+    items,
+    total,
+    table_number: body.table,
+    note: body.note || '',
+    paid: false,
+    created_at: new Date().toISOString()
+  };
+}
+
+function renderQueue() {
+  const box = $('#offline-queue');
+  if (!box || !state.restaurant) return;
+  const orders = queuedOrders(state.restaurant.id);
+  clear(box);
+  box.hidden = orders.length === 0;
+  if (!orders.length) return;
+  box.append(el('strong', { text: `En attente de synchronisation (${orders.length})` }));
+  for (const order of orders) {
+    const remove = async () => {
+      const ok = await confirmDialog({ title: 'Supprimer ?', message: 'Cette commande ne sera jamais envoyée.', confirmLabel: 'Supprimer', danger: true });
+      if (!ok) return;
+      removeQueued(order.clientId);
+      renderQueue();
+    };
+    const retry = () => {
+      updateQueued(order.clientId, { error: null });
+      renderQueue();
+      flushQueue();
+    };
+    const button = (text, handler) => el('button', { type: 'button', class: 'btn btn--ghost btn--sm', text, on: { click: handler } });
+    box.append(
+      el(
+        'div',
+        { class: 'list-item stack stack--sm' },
+        el('div', { class: 'text-sm', text: `${order.ref} · Table ${order.table_number} · ${formatTime(order.created_at)} · ${money(order.total)}` }),
+        el('div', { class: 'text-xs text-muted', text: order.items.map((item) => `${item.qty}× ${item.name}`).join(', ') }),
+        order.error ? el('div', { class: 'text-xs', text: `Refusée : ${order.error}` }) : null,
+        el('div', { class: 'cluster' }, button('Reçu', () => printOrderReceipt(order)), order.error ? button('Réessayer', retry) : null, button('Supprimer', remove))
+      )
+    );
+  }
+}
+
+async function flushQueue() {
+  if (state.offline || !state.ready || !navigator.onLine) return;
+  const result = await syncQueue(state.restaurant.id, (body) => api('/api/staff/orders', { method: 'POST', body, timeout: 15000 }));
+  renderQueue();
+  if (!result.sent) return;
+  toast(`${result.sent} commande(s) synchronisée(s).`, { type: 'success' });
+  if (result.changed) toast(`${result.changed} total(aux) recalculé(s) avec les prix actuels. Vérifiez.`, { type: 'error', duration: 9000 });
+  await Promise.all([loadOrders(), loadStats()]).catch(() => null);
+  renderAll();
+}
+
+function rememberState() {
+  if (!state.ready || state.offline || !state.restaurant || state.restaurant.status !== 'approved') return;
+  const previous = loadSnapshot();
+  saveSnapshot({
+    me: { ...state.me, restaurant: state.restaurant },
+    menu: state.menu.dirty && previous ? previous.menu : state.menu.draft,
+    tables: state.tables,
+    orders: Array.from(state.orders.values())
+  });
+  state.offlineMenu = loadSnapshot()?.menu || state.menu.draft;
+}
+
+function showOffline(snapshot) {
+  stopRealtime();
+  state.offline = true;
+  state.me = snapshot.me;
+  state.role = snapshot.me.member.role;
+  state.restaurant = snapshot.me.restaurant;
+  state.currency = snapshot.menu.currency === 'CDF' ? 'CDF' : 'USD';
+  state.offlineMenu = snapshot.menu;
+  state.menu.draft = structuredClone(snapshot.menu);
+  state.tables = snapshot.tables || [];
+  state.orders = new Map((snapshot.orders || []).filter((order) => order.day === todayKey()).map((order) => [order.id, order]));
+  state.ready = true;
+  $('#view-auth').hidden = true;
+  $('#view-app').hidden = false;
+  buildNav();
+  renderIdentity();
+  renderSubscription();
+  setLive(false);
+  showView('orders');
+  renderQueue();
+  finishLoading();
+}
+
+let reconnecting = false;
+
+async function reconnect() {
+  if (!state.offline || reconnecting || !navigator.onLine) return;
+  reconnecting = true;
+  const snapshot = loadSnapshot();
+  try {
+    await loadApp();
+  } catch (error) {
+    if ([401, 403].includes(error.status)) await signOut(errorMessage(error));
+    else if (snapshot) showOffline(snapshot);
+  } finally {
+    reconnecting = false;
+  }
+}
+
 function setupExtras() {
   const view = $('[data-panel-view="orders"]');
   const add = el('button', { type: 'button', class: 'btn btn--primary', text: 'Nouvelle commande', on: { click: () => {
@@ -899,6 +1062,15 @@ function setupExtras() {
     openNewOrder();
   } } });
   view.prepend(add);
+  add.after(el('div', { class: 'card card--pad stack', id: 'offline-queue', hidden: true }));
+  setInterval(() => {
+    if ($('#view-app').hidden) return;
+    if (state.offline) reconnect();
+    else flushQueue().then(rememberState);
+  }, 20000);
+  window.addEventListener('offline', () => {
+    if (state.ready) setLive(false);
+  });
   const fields = [['address', 'Adresse', 'text', 200], ['phone', 'Téléphone', 'tel', 60], ['contactEmail', 'Email', 'email', 254], ['receiptFooter', 'Message en bas du reçu', 'text', 160]];
   const form = el('form', { class: 'card card--pad stack', id: 'infos-form' });
   for (const [name, label, type, max] of fields) {
@@ -2169,7 +2341,19 @@ function setupChrome() {
   });
   updateSoundButton();
   for (const node of $$('#logout-side, #logout-profile, [data-logout]')) {
-    node.addEventListener('click', () => signOut());
+    node.addEventListener('click', async () => {
+      const waiting = state.restaurant ? queuedOrders(state.restaurant.id).length : 0;
+      if (waiting || state.offline) {
+        const ok = await confirmDialog({
+          title: 'Se déconnecter ?',
+          message: `Sans Internet, vous ne pourrez pas vous reconnecter. Commandes non synchronisées : ${waiting}.`,
+          confirmLabel: 'Se déconnecter',
+          danger: true
+        });
+        if (!ok) return;
+      }
+      signOut();
+    });
   }
   $$('#orders-filter button').forEach((button) => {
     button.addEventListener('click', () => {
@@ -2220,6 +2404,9 @@ function setupInstall() {
 async function signOut(message) {
   stopRealtime();
   await logout();
+  clearSnapshot();
+  state.offline = false;
+  state.offlineMenu = null;
   state.me = null;
   state.restaurant = null;
   state.orders = new Map();
@@ -2243,7 +2430,10 @@ async function loadApp() {
   try {
     me = await fetchMe();
   } catch (error) {
-    if (error instanceof ApiError && [401, 403].includes(error.status)) await logout();
+    if (error instanceof ApiError && [401, 403].includes(error.status)) {
+      await logout();
+      clearSnapshot();
+    }
     throw error;
   }
   state.me = me;
@@ -2258,6 +2448,8 @@ async function loadApp() {
   renderIdentity();
   renderSubscription();
   if (me.restaurant.status !== 'approved') {
+    state.offline = false;
+    clearSnapshot();
     stopRealtime();
     showStateScreen();
     finishLoading();
@@ -2265,6 +2457,9 @@ async function loadApp() {
   }
   await Promise.all([loadMenuDocument(), loadOrders(), loadStats(), loadTables()]);
   state.ready = true;
+  state.offline = false;
+  setLive(true);
+  rememberState();
   await startRealtime();
   const params = getParams();
   const paid = params.get('paid') === '1';
@@ -2272,12 +2467,19 @@ async function loadApp() {
   showView(initialView(), { silent: false });
   finishLoading();
   observeReveal();
+  renderQueue();
+  flushQueue();
   if (paid && state.role === 'owner') pollAfterPayment();
 }
 
 async function refreshOnResume() {
   if ($('#view-app').hidden || !state.ready) return;
+  if (state.offline) {
+    await reconnect();
+    return;
+  }
   try {
+    await flushQueue();
     const me = await fetchMe();
     state.restaurant = me.restaurant;
     renderSubscription();
@@ -2285,6 +2487,7 @@ async function refreshOnResume() {
     await Promise.all([loadOrders(), loadStats()]);
     renderAll();
     if (state.view === 'cash') renderCash(false);
+    rememberState();
   } catch (error) {
     return;
   }
@@ -2308,6 +2511,12 @@ async function boot() {
     signOut('Votre session a expiré. Reconnectez-vous.');
   });
   onResume(refreshOnResume);
+  const snapshot = loadSnapshot();
+  if (snapshot) {
+    showOffline(snapshot);
+    await reconnect();
+    return;
+  }
   let session = null;
   try {
     session = await getSession();

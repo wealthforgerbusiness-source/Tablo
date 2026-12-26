@@ -812,6 +812,22 @@ function registerSW() {
   }
 }
 
+async function fetchWithRetry(url, attempts = 3) {
+  for (let attempt = 1; ; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      if (![502, 503, 504].includes(res.status) || attempt >= attempts) return res;
+    } catch {
+      if (attempt >= attempts) throw new Error('Connexion faible. Touchez Réessayer.');
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+  }
+}
+
 async function loadMenu() {
   if (!slug) {
     showState('empty');
@@ -819,7 +835,7 @@ async function loadMenu() {
   }
   showState('loading');
   try {
-    const res = await fetch(`/api/public/menu/${encodeURIComponent(slug)}`, { cache: 'no-store' });
+    const res = await fetchWithRetry(`/api/public/menu/${encodeURIComponent(slug)}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error(data.error || data.message || 'Restaurant introuvable.');

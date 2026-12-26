@@ -582,9 +582,10 @@ export async function api(path, options = {}) {
     try {
       token = await getAccessToken();
     } catch (error) {
-      throw new ApiError(500, errorMessage(error));
+      throw new ApiError(0, errorMessage(error));
     }
     if (!token) {
+      if (storedRefreshToken()) throw new ApiError(0, 'Connexion impossible. Vérifiez votre réseau et réessayez.');
       window.dispatchEvent(new CustomEvent('tablo:session-expired'));
       throw new ApiError(401, 'Session expirée. Reconnectez-vous.');
     }
@@ -642,13 +643,30 @@ export function wakeServer() {
 }
 
 let configPromise = null;
+const CONFIG_KEY = 'tablo:config';
+
+function storedRefreshToken() {
+  const session = store.get('tablo-auth', null);
+  return Boolean(session && session.refresh_token);
+}
 
 export function loadConfig() {
   if (!configPromise) {
-    configPromise = api('/api/config', { auth: false }).catch((error) => {
-      configPromise = null;
-      throw error;
-    });
+    const request = () =>
+      api('/api/config', { auth: false }).then((config) => {
+        store.set(CONFIG_KEY, config);
+        return config;
+      });
+    const saved = store.get(CONFIG_KEY, null);
+    if (saved) {
+      request().catch(() => null);
+      configPromise = Promise.resolve(saved);
+    } else {
+      configPromise = request().catch((error) => {
+        configPromise = null;
+        throw error;
+      });
+    }
   }
   return configPromise;
 }

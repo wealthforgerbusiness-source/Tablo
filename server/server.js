@@ -1453,6 +1453,8 @@ app.post(
     });
   })
 );
+const pendingStaffOrders = new Set();
+
 app.post(
   '/api/staff/orders',
   staff(['owner', 'waiter'], { write: true }),
@@ -1460,10 +1462,31 @@ app.post(
   smallJson,
   wrap(async (req, res) => {
     const body = z
-      .object({ table: orderSchema.shape.table, items: orderSchema.shape.items, note: orderSchema.shape.note })
+      .object({ table: orderSchema.shape.table, items: orderSchema.shape.items, note: orderSchema.shape.note, clientId: uuidSchema.optional() })
       .strict()
       .parse(req.body);
     const rid = req.ctx.restaurant.id;
+    const trackingSecret = body.clientId
+      ? crypto.createHmac('sha256', SESSION_KEY).update(`offline:${rid}:${body.clientId}`).digest('base64url')
+      : newToken();
+    const trackingHash = sha256(trackingSecret);
+    if (body.clientId) {
+      if (pendingStaffOrders.has(trackingHash)) throw new HttpError(503, 'Commande en cours d\'enregistrement.');
+      pendingStaffOrders.add(trackingHash);
+      res.once('close', () => pendingStaffOrders.delete(trackingHash));
+      const existing = await db
+        .from('orders')
+        .select('id,table_number,items,total,note,paid,created_at')
+        .eq('restaurant_id', rid)
+        .eq('tracking_hash', trackingHash)
+        .limit(1)
+        .maybeSingle();
+      if (existing.error) throw existing.error;
+      if (existing.data) {
+        res.status(200).json(existing.data);
+        return;
+      }
+    }
     const { data: row, error } = await db.from('menus').select('data').eq('restaurant_id', rid).maybeSingle();
     if (error) throw error;
     const index = new Map();
@@ -1488,7 +1511,7 @@ app.post(
       p_items: lines,
       p_total: centsToString(totalCents),
       p_note: body.note || null,
-      p_tracking_hash: sha256(newToken())
+      p_tracking_hash: trackingHash
     });
     if (created.error) throw created.error;
     res.status(201).json({ id: created.data, table_number: body.table, items: lines, total: centsToString(totalCents), note: body.note || null, paid: false, created_at: new Date().toISOString() });
